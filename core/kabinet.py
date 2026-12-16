@@ -21,6 +21,33 @@ FORM_URL = "https://my.soliq.uz/remotes-services/online-and-virtual-cashbox/corp
 PREFIXES = ("UZ", "ZZ", "VG", "NA", "EZ", "EP", "LG", "YZ")
 
 
+SUCCESS_RE = re.compile(r"муваффақият|успешно|muvaffaqiyat", re.I)
+
+# Sahifadagi jadvallar: sarlavhalar va qatorlar (birinchi «Фискал белги» ustunli jadval)
+TABLE_JS = """
+(() => {
+  const t = [...document.querySelectorAll('table')].find(x => [...x.querySelectorAll('th')].some(h => /Фискал белги|Фискальный признак/i.test(h.textContent)));
+  if (!t) return null;
+  const head = [...t.querySelectorAll('thead th')].map(h => h.textContent.trim());
+  const rows = [...t.querySelectorAll('tbody tr')].map(r => [...r.cells].map(c => c.textContent.trim()));
+  return rows.filter(r => r.length === head.length).map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+})()
+"""
+
+
+def _find_row(rows: list[dict], sign: str) -> dict | None:
+    for r in rows:
+        sign_col = next((v for k, v in r.items() if re.search("Фискал белги|Фискальный признак", k, re.I)), "")
+        if sign_col.replace(" ", "") != sign:
+            continue
+        reg = next((v for k, v in r.items() if re.search("Рўйхатга олинган|Дата регистрации", k, re.I)), "")
+        dele = next((v for k, v in r.items() if re.search("Ўчирилган|Дата удаления", k, re.I)), "")
+        if dele:
+            return {"status": "deleted", "date": dele}
+        return {"status": "registered", "date": reg}
+    return None
+
+
 class KabinetError(Exception):
     pass
 
@@ -187,34 +214,62 @@ class Kabinet:
             res.rrn_filled = True
         return res
 
-    async def submit_and_verify(self, sign: str) -> bool:
-        """«Юбориш» ni bosadi va chek ro'yxatda paydo bo'lganini tekshiradi."""
+    async def submit(self, sign: str) -> tuple[str, dict | None]:
+        """«Юбориш» ni bosadi. Natija: (saytning xabari, ro'yxatdagi holat).
+
+        Sayt «Маълумотлар муваффақиятли сақланди!» desa — yuborilgan. Boshqa xabar — xato.
+        """
         form = await self._form()
         await form.get_by_role("button", name="Юбориш").click()
-        await asyncio.sleep(1.5)
-        msg = await self._message()
-        ok = await self.is_registered(sign)
-        if not ok and msg:
+        msg = ""
+        for _ in range(24):  # xabar 2–3 soniya ko'rinib, yo'qoladi — tez-tez qaraymiz
+            await asyncio.sleep(0.25)
+            msg = await self._message()
+            if msg:
+                break
+        if msg and not SUCCESS_RE.search(msg):
             raise KabinetError(f"my.soliq.uz: {msg}")
-        return ok
+        status = await self.read_status(sign)
+        if not msg and not status:
+            raise KabinetError("my.soliq.uz javob bermadi — chek ro'yxatda ham ko'rinmayapti. Oynada tekshiring.")
+        return msg, status or {"status": "registered", "date": ""}
 
-    async def is_registered(self, sign: str) -> bool:
-        """«Ҳисобга олинган чеклар» jadvalida shu fiskal belgi bormi."""
+    async def read_status(self, sign: str) -> dict | None:
+        """Forma ostidagi ro'yxatdan chek holatini o'qiydi.
+
+        Ustunlar (16.12.2026): … Фискал белги … Рўйхатга олинган сана, Ўчирилган сана, Ўчириш, Янгилаш.
+        Natija: {"status": "registered"|"deleted", "date": "YYYY-MM-DD"} yoki None (topilmadi).
+        """
         await self._form()
         p = self.page
-        box = p.locator("input[placeholder='Қидириш']").last
-        for _ in range(3):
-            try:
-                await box.fill(sign)
-                await box.press("Enter")
-                await asyncio.sleep(1.2)
-                txt = await p.locator("table").last.inner_text(timeout=5000)
-                if sign in txt.replace(" ", ""):
-                    return True
-            except Exception:
-                pass
-            await asyncio.sleep(0.8)
-        return False
+        await p.goto(self.url, wait_until="domcontentloaded")
+        await self._form()
+        for attempt in range(2):
+            for _ in range(20):
+                rows = await p.evaluate(TABLE_JS)
+                if rows is not None:
+                    break
+                await asyncio.sleep(0.5)
+            hit = _find_row(rows or [], sign)
+            if hit:
+                return hit
+            if attempt == 0:  # birinchi sahifada yo'q — qidiruv maydoni orqali
+                try:
+                    box = p.locator("input[placeholder='Қидириш']").last
+                    await box.fill(sign)
+                    btn = box.locator("xpath=following::button[1]")
+                    if await btn.count():
+                        await btn.first.click()
+                    else:
+                        await box.press("Enter")
+                    await asyncio.sleep(2)
+                except Exception:
+                    break
+        return None
+
+    async def is_registered(self, sign: str) -> bool:
+        st = await self.read_status(sign)
+        return bool(st and st["status"] == "registered")
 
     async def _message(self) -> str:
         loc = self.page.locator(".ant-message-notice, .ant-notification-notice, .Toastify__toast, [role=alert]")

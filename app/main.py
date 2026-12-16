@@ -138,6 +138,8 @@ def row_json(row: dict, detail: bool = False) -> dict:
             "url",
             "rrn",
             "soliq_sent",
+            "soliq_status",
+            "soliq_date",
         )
     }
     out["net"] = round(row["total"] - row["vat"], 2)
@@ -545,8 +547,9 @@ async def kabinet_fill(rid: int):
     async with kabinet.lock:
         try:
             await kabinet.open()
-            if await kabinet.is_registered(rc.sign):
-                store.mark_soliq_sent(rid)
+            st = await kabinet.read_status(rc.sign)
+            if st and st["status"] == "registered":
+                store.mark_soliq_sent(rid, st["status"], st["date"])
                 return {
                     "ok": True,
                     "already": True,
@@ -572,16 +575,45 @@ async def kabinet_verify(rid: int):
         raise HTTPException(404, {"message": "Chek topilmadi"})
     async with kabinet.lock:
         try:
-            ok = await kabinet.is_registered(rc.sign)
+            await kabinet.open()
+            st = await kabinet.read_status(rc.sign)
         except KabinetError as e:
             raise HTTPException(502, {"message": str(e)})
-    if ok:
-        store.mark_soliq_sent(rid)
-    return {
-        "ok": ok,
-        "message": "Ro'yxatga olingan ✅" if ok else "Hali ro'yxatda ko'rinmayapti",
-        "row": row_json(store.get_row(rid), True),
-    }
+    if st:
+        store.mark_soliq_sent(rid, st["status"], st["date"])
+    msg = (
+        {"registered": "Soliqda ro'yxatga olingan", "deleted": "Soliqda o'chirilgan"}[st["status"]]
+        if st
+        else "Hali ro'yxatda ko'rinmayapti"
+    )
+    return {"ok": bool(st and st["status"] == "registered"), "status": st, "message": msg, "row": row_json(store.get_row(rid), True)}
+
+
+class IdsIn(BaseModel):
+    ids: list[int]
+
+
+@app.post("/api/kabinet/refresh")
+async def kabinet_refresh(body: IdsIn):
+    """Yuborilgan cheklarning holatini my.soliq.uz ro'yxatidan yangilaydi."""
+    from core.kabinet import KabinetError
+
+    out = []
+    async with kabinet.lock:
+        try:
+            await kabinet.open()
+            for rid in body.ids[:100]:
+                row = store.get_row(rid)
+                rc = store.receipt(row) if row else None
+                if not rc or not rc.sign:
+                    continue
+                st = await kabinet.read_status(rc.sign)
+                if st:
+                    store.mark_soliq_sent(rid, st["status"], st["date"])
+                out.append({"id": rid, "status": st["status"] if st else ""})
+        except KabinetError as e:
+            raise HTTPException(502, {"message": str(e)})
+    return {"results": out}
 
 
 @app.post("/api/kabinet/send")
@@ -610,22 +642,21 @@ async def _send_job(ids: list[int]):
                     why = _eligible(row, rc) if row else "Chek topilmadi"
                     if why:
                         res["message"] = why
-                    elif row["soliq_sent"]:
+                    elif row["soliq_status"] == "registered":
                         res.update(ok=True, message="Avval yuborilgan")
                     elif not row["rrn"]:
                         res["message"] = "RRN yo'q — bank cheki rasmini yuklang yoki RRN ni yozing"
-                    elif await kabinet.is_registered(rc.sign):
-                        store.mark_soliq_sent(rid)
+                    elif (st := await kabinet.read_status(rc.sign)) and st["status"] == "registered":
+                        store.mark_soliq_sent(rid, st["status"], st["date"])
                         res.update(ok=True, message="Saytda allaqachon bor")
                     else:
                         f = await kabinet.fill(rc.terminal, rc.number, rc.sign, row["rrn"], rc.total, rc.vat_total)
                         if f.mismatches:
                             res["message"] = "Yuborilmadi: " + "; ".join(f.mismatches)
-                        elif await kabinet.submit_and_verify(rc.sign):
-                            store.mark_soliq_sent(rid)
-                            res.update(ok=True, message="Yuborildi va ro'yxatda ko'rindi ✅")
                         else:
-                            res["message"] = "Yuborildi, lekin ro'yxatda ko'rinmadi — oynada tekshiring"
+                            _msg, st = await kabinet.submit(rc.sign)
+                            store.mark_soliq_sent(rid, st["status"], st["date"])
+                            res.update(ok=True, message="Yuborildi — soliqda ro'yxatga olindi")
                 except KabinetError as e:
                     res["message"] = str(e)
                     if "kirilmagan" in str(e):

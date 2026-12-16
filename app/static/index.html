@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QR chek o'quvchi</title>
+<title>QR chek</title>
 <link rel="stylesheet" href="/static/styles.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2314A38B'/%3E%3Cpath d='M6 6h5v5H6zM13 6h5v5h-5zM6 13h5v5H6zM14 14h2v2h-2zM17 17h1v1h-1z' fill='white'/%3E%3C/svg%3E">
 </head>
@@ -12,144 +12,141 @@
   <aside class="side">
     <div class="brand">
       <div class="logo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h3v-3"/></svg></div>
-      <div><div class="brand-name">Chek o'quvchi</div><div class="brand-sub" id="companyName">QR cheklar</div></div>
+      <div><div class="brand-name" data-i18n="appName"></div><div class="brand-sub" id="companyName" data-i18n="appSub"></div></div>
     </div>
     <nav class="nav">
-      <a href="#cheklar" data-view="cheklar" class="active">Cheklar</a>
-      <a href="#hisobot" data-view="hisobot">Oylik hisobot</a>
-      <a href="#sozlamalar" data-view="sozlamalar">Sozlamalar</a>
+      <a href="#cheklar" data-view="cheklar" class="active"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg><span data-i18n="navReceipts"></span></a>
+      <a href="#hisobot" data-view="hisobot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-i18n="navReport"></span></a>
+      <a href="#sozlamalar" data-view="sozlamalar"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span data-i18n="navSettings"></span></a>
     </nav>
-    <div class="side-foot"><span class="dot"></span><span id="ver">ofd.soliq.uz orqali</span></div>
+    <div class="lang" role="group" aria-label="Til / Язык">
+      <button type="button" data-lang="uz">Oʻzbekcha</button><button type="button" data-lang="ru">Русский</button>
+    </div>
+    <div class="side-foot"><span class="dot"></span><span data-i18n="via"></span></div>
   </aside>
 
   <main class="main">
-    <!-- CHEKLAR -->
     <section id="view-cheklar" class="view">
       <div class="head">
-        <div><h1>Cheklar</h1><div class="muted" id="subtitle">Yuklanmoqda…</div></div>
+        <div><h1 data-i18n="title"></h1><div class="muted" id="subtitle">&nbsp;</div></div>
         <div class="actions">
-          <label class="sr" for="month">Oy</label>
+          <label class="sr" for="month" data-i18n="month"></label>
           <select id="month"></select>
-          <button class="btn" id="btnReestr">Excel reestr</button>
-          <button class="btn primary" id="btn1c">1C fayl (Didox)</button>
+          <button class="btn" id="btnReestr" data-i18n="btnReestr"></button>
+          <button class="btn primary" id="btn1c" data-i18n="btn1c"></button>
         </div>
       </div>
 
       <div class="card scanbar" id="dropzone">
         <div class="scanfield">
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E7C6B" stroke-width="2" stroke-linecap="round"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M4 12h16"/></svg>
-          <label class="sr" for="scan">QR havola</label>
-          <input id="scan" autocomplete="off" placeholder="USB skaner bilan chekni o'qing yoki QR havolani qo'ying">
-          <span class="scan-state" id="scanState">Tayyor</span>
+          <label class="sr" for="scan">QR</label>
+          <input id="scan" autocomplete="off" data-i18n-ph="scanPh">
+          <span class="scan-state" id="scanState" data-i18n="scanReady"></span>
         </div>
-        <button class="btn tall" id="btnCam">Kamera</button>
-        <button class="btn tall" id="btnImg">Rasm yuklash</button>
+        <button class="btn tall" id="btnCam" data-i18n="btnCam"></button>
+        <button class="btn tall" id="btnImg" data-i18n="btnImg"></button>
         <input type="file" id="fileImg" accept="image/*" multiple hidden>
-        <button class="btn tall" id="btnManual">Qo'lda kiritish</button>
+        <button class="btn tall" id="btnManual" data-i18n="btnManual"></button>
       </div>
 
       <div class="kpis">
-        <div class="kpi"><div class="k-l">Cheklar</div><div class="k-v" id="kCount">0</div><div class="k-s" id="kCountSub">&nbsp;</div></div>
-        <div class="kpi"><div class="k-l">Jami (QQS bilan)</div><div class="k-v" id="kTotal">0</div><div class="k-s">so'm</div></div>
-        <div class="kpi"><div class="k-l">QQSsiz summa</div><div class="k-v" id="kNet">0</div><div class="k-s">so'm</div></div>
-        <div class="kpi accent"><div class="k-l">QQS jami</div><div class="k-v" id="kVat">0</div><div class="k-s">so'm</div></div>
+        <div class="kpi"><div class="k-l" data-i18n="kCount"></div><div class="k-v" id="kCount">0</div><div class="k-s" id="kCountSub">&nbsp;</div></div>
+        <div class="kpi"><div class="k-l" data-i18n="kTotal"></div><div class="k-v" id="kTotal">0</div><div class="k-s" data-i18n="som"></div></div>
+        <div class="kpi"><div class="k-l" data-i18n="kNet"></div><div class="k-v" id="kNet">0</div><div class="k-s" data-i18n="som"></div></div>
+        <div class="kpi accent"><div class="k-l" data-i18n="kVat"></div><div class="k-v" id="kVat">0</div><div class="k-s" data-i18n="som"></div></div>
       </div>
 
       <div class="split">
         <section class="card list">
-          <div class="card-h"><h2>Kiritilgan cheklar</h2><span class="muted small">Yangisi yuqorida</span></div>
+          <div class="card-h"><h2 data-i18n="listTitle"></h2><span class="muted small" data-i18n="newestFirst"></span></div>
           <div class="scroll-x">
             <table class="t">
-              <thead><tr><th scope="col" style="width:22%">Sana</th><th scope="col" style="width:40%">Sotuvchi</th><th scope="col" class="r" style="width:20%">Jami</th><th scope="col" style="width:18%">Holat</th></tr></thead>
+              <thead><tr><th scope="col" style="width:22%" data-i18n="thDate"></th><th scope="col" style="width:40%" data-i18n="thSeller"></th><th scope="col" class="r" style="width:18%" data-i18n="thTotal"></th><th scope="col" style="width:20%" data-i18n="thStatus"></th></tr></thead>
               <tbody id="rows"></tbody>
             </table>
           </div>
           <div class="empty" id="empty" hidden>
-            <div class="empty-h">Birinchi chekni kiriting</div>
-            <div class="muted">USB skaner bilan QR ni o'qing, rasmini yuklang yoki raqamlarini qo'lda kiriting.</div>
+            <div class="empty-h" data-i18n="emptyH"></div>
+            <div class="muted" data-i18n="emptyP"></div>
           </div>
         </section>
-        <section class="card detail" id="detail">
-          <div class="empty"><div class="empty-h">Chekni tanlang</div><div class="muted">Mahsulotlar va QQS shu yerda ko'rinadi.</div></div>
-        </section>
+        <section class="card detail" id="detail"></section>
       </div>
     </section>
 
-    <!-- HISOBOT -->
     <section id="view-hisobot" class="view" hidden>
       <div class="head">
-        <div><h1>Oylik hisobot</h1><div class="muted">Sotuvchi va mahsulot (MXIK) bo'yicha, QQS alohida</div></div>
-        <div class="actions"><label class="sr" for="month2">Oy</label><select id="month2"></select><button class="btn primary" id="btnReestr2">Excelga yuklab olish</button></div>
+        <div><h1 data-i18n="repTitle"></h1><div class="muted" data-i18n="repSub"></div></div>
+        <div class="actions"><label class="sr" for="month2" data-i18n="month"></label><select id="month2"></select><button class="btn primary" id="btnReestr2" data-i18n="repXlsx"></button></div>
       </div>
-      <section class="card"><div class="card-h"><h2>Sotuvchilar bo'yicha</h2></div><div class="scroll-x"><table class="t"><thead><tr><th scope="col" style="width:34%">Sotuvchi</th><th scope="col" style="width:12%">STIR</th><th scope="col" class="r" style="width:10%">Cheklar</th><th scope="col" class="r" style="width:15%">QQSsiz</th><th scope="col" class="r" style="width:13%">QQS</th><th scope="col" class="r" style="width:16%">Jami</th></tr></thead><tbody id="repSellers"></tbody></table></div></section>
-      <section class="card" style="margin-top:16px"><div class="card-h"><h2>Mahsulotlar bo'yicha</h2></div><div class="scroll-x"><table class="t"><thead><tr><th scope="col" style="width:16%">MXIK</th><th scope="col" style="width:30%">Nomi</th><th scope="col" class="r" style="width:12%">Soni</th><th scope="col" class="r" style="width:14%">QQSsiz</th><th scope="col" class="r" style="width:12%">QQS</th><th scope="col" class="r" style="width:16%">Jami</th></tr></thead><tbody id="repGoods"></tbody></table></div></section>
+      <section class="card"><div class="card-h"><h2 data-i18n="repSellers"></h2></div><div class="scroll-x"><table class="t"><thead><tr><th scope="col" style="width:34%" data-i18n="thSeller"></th><th scope="col" style="width:12%" data-i18n="thStir"></th><th scope="col" class="r" style="width:10%" data-i18n="thCount"></th><th scope="col" class="r" style="width:15%" data-i18n="thNet"></th><th scope="col" class="r" style="width:13%" data-i18n="thVat"></th><th scope="col" class="r" style="width:16%" data-i18n="total"></th></tr></thead><tbody id="repSellers"></tbody></table></div></section>
+      <section class="card"><div class="card-h"><h2 data-i18n="repGoods"></h2></div><div class="scroll-x"><table class="t"><thead><tr><th scope="col" style="width:16%" data-i18n="thMxik"></th><th scope="col" style="width:30%" data-i18n="thName"></th><th scope="col" class="r" style="width:12%" data-i18n="thQty"></th><th scope="col" class="r" style="width:14%" data-i18n="thNet"></th><th scope="col" class="r" style="width:12%" data-i18n="thVat"></th><th scope="col" class="r" style="width:16%" data-i18n="total"></th></tr></thead><tbody id="repGoods"></tbody></table></div></section>
     </section>
 
-    <!-- SOZLAMALAR -->
     <section id="view-sozlamalar" class="view" hidden>
-      <div class="head"><div><h1>Sozlamalar</h1><div class="muted">1C fayldagi «Покупатель» rekvizitlari va o'lchov birligi</div></div></div>
+      <div class="head"><div><h1 data-i18n="setTitle"></h1><div class="muted" data-i18n="setSub"></div></div></div>
       <form class="card form" id="settingsForm">
-        <h2>Xaridor (sizning korxona)</h2>
+        <h2 data-i18n="setBuyer"></h2>
         <div class="grid2">
-          <label>Nomi<input name="name" placeholder='"BAYAN MEDICAL" MCHJ'></label>
-          <label>INN (STIR)<input name="inn" inputmode="numeric"></label>
-          <label class="wide">Manzil<input name="address"></label>
-          <label>QQS to'lovchi kodi<input name="vat_code"></label>
-          <label>Hisob raqam (R/S)<input name="account" inputmode="numeric"></label>
-          <label>MFO<input name="mfo" inputmode="numeric"></label>
+          <label><span data-i18n="setName"></span><input name="name" placeholder='"BAYAN MEDICAL" MCHJ'></label>
+          <label><span data-i18n="setInn"></span><input name="inn" inputmode="numeric"></label>
+          <label class="wide"><span data-i18n="setAddr"></span><input name="address"></label>
+          <label><span data-i18n="setVatCode"></span><input name="vat_code"></label>
+          <label><span data-i18n="setAcc"></span><input name="account" inputmode="numeric"></label>
+          <label><span data-i18n="setMfo"></span><input name="mfo" inputmode="numeric"></label>
         </div>
-        <h2>O'lchov birligi</h2>
-        <label class="check"><input type="checkbox" name="fuel_liter"> Benzin cheklarida soliqdagi «тонна» o'rniga «литр» yozilsin (miqdor litrda bo'lgani uchun)</label>
-        <h2>1C fayllari</h2>
-        <label class="check"><input type="checkbox" name="auto_export"> QQSli chek kiritilishi bilan 1C uchun Didox faylini papkaga o'zi yozsin</label>
-        <label>Papka<input name="export_dir" placeholder="C:\Users\...\Desktop\Поступление"></label>
-        <h2>Telegram bot</h2>
-        <p class="muted small" style="margin:0">@BotFather da yangi bot oching va tokenini shu yerga kiriting. Telefonda chek QR havolasini yoki chek rasmini botga yuborasiz — dastur o'zi oladi.</p>
-        <label>Bot tokeni<input name="tg_token" autocomplete="off"></label>
-        <div class="small"><b>Holati:</b> <span id="botStatus">—</span></div>
+        <h2 data-i18n="setUnits"></h2>
+        <label class="check"><input type="checkbox" name="fuel_liter"> <span data-i18n="setFuel"></span></label>
+        <h2 data-i18n="set1c"></h2>
+        <label class="check"><input type="checkbox" name="auto_export"> <span data-i18n="setAuto"></span></label>
+        <label><span data-i18n="setDir"></span><input name="export_dir" placeholder="C:\Users\...\Desktop\Поступление"></label>
+        <h2 data-i18n="setBot"></h2>
+        <p class="muted small" style="margin:0" data-i18n="setBotP"></p>
+        <label><span data-i18n="setToken"></span><input name="tg_token" autocomplete="off"></label>
+        <div class="small"><b data-i18n="setStatus"></b> <span id="botStatus">—</span></div>
         <div class="grid2">
-          <div><div class="small b" style="margin-bottom:6px">Ruxsat berilganlar (Telegram ID)</div><ul class="plain" id="tgUsers"></ul></div>
-          <div><div class="small b" style="margin-bottom:6px">Ruxsat so'raganlar</div><ul class="plain" id="tgReq"></ul></div>
+          <div><div class="small b" style="margin-bottom:6px" data-i18n="setAllowed"></div><ul class="plain" id="tgUsers"></ul></div>
+          <div><div class="small b" style="margin-bottom:6px" data-i18n="setRequests"></div><ul class="plain" id="tgReq"></ul></div>
         </div>
-        <h2>Telefondan ulanish (bir Wi-Fi tarmog'ida)</h2>
-        <label class="check"><input type="checkbox" name="lan_enabled"> Telefondan ulanishga ruxsat berish</label>
-        <label>PIN (telefonda so'raladi, istalgan foydalanuvchi nomi + shu PIN)<input name="lan_pin" inputmode="numeric" autocomplete="off" placeholder="masalan 4827"></label>
-        <div class="small muted">Telefon brauzerida oching: <span id="lanUrls"></span></div>
-        <div><button class="btn primary" type="submit">Saqlash</button></div>
+        <h2 data-i18n="setLan"></h2>
+        <label class="check"><input type="checkbox" name="lan_enabled"> <span data-i18n="setLanOn"></span></label>
+        <label><span data-i18n="setPin"></span><input name="lan_pin" inputmode="numeric" autocomplete="off" placeholder="4827"></label>
+        <div class="small muted"><span data-i18n="setLanOpen"></span> <span id="lanUrls"></span></div>
+        <div><button class="btn primary" type="submit" data-i18n="save"></button></div>
       </form>
     </section>
   </main>
 </div>
 
-<!-- Kamera -->
 <div class="modal" id="camModal" hidden>
   <div class="dialog cam">
-    <div class="dlg-h"><h2>Kamera bilan skanerlash</h2><button class="icon" id="camClose" aria-label="Yopish">✕</button></div>
+    <div class="dlg-h"><h2 data-i18n="camH"></h2><button class="icon" id="camClose" data-i18n-label="close">✕</button></div>
     <div class="video-wrap"><video id="video" playsinline muted></video><div class="frame"></div></div>
-    <div class="muted small" id="camMsg">QR kodni ramka ichiga keltiring. Bir nechta chekni ketma-ket skanerlash mumkin.</div>
+    <div class="muted small" id="camMsg" data-i18n="camP"></div>
     <canvas id="camCanvas" hidden></canvas>
   </div>
 </div>
 
-<!-- Qo'lda -->
 <div class="modal" id="manModal" hidden>
   <form class="dialog" id="manForm">
-    <div class="dlg-h"><h2>Chekni qo'lda kiritish</h2><button class="icon" type="button" id="manClose" aria-label="Yopish">✕</button></div>
-    <p class="muted small" style="margin:0 0 12px">Raqamlar chekning pastki qismida yozilgan.</p>
+    <div class="dlg-h"><h2 data-i18n="manH"></h2><button class="icon" type="button" id="manClose" data-i18n-label="close">✕</button></div>
+    <p class="muted small" style="margin:0 0 12px" data-i18n="manP"></p>
     <div class="grid2">
-      <label class="wide">Fiskal modul (terminal) raqami<input name="terminal" required placeholder="LG000000000001"></label>
-      <label>Chek raqami<input name="number" required inputmode="numeric" placeholder="12345"></label>
-      <label>Fiskal belgi<input name="sign" inputmode="numeric" placeholder="100000000001"></label>
-      <label>Sana<input name="date" required placeholder="12.12.2026"></label>
-      <label>Vaqt<input name="time" placeholder="19:19"></label>
+      <label class="wide"><span data-i18n="manTerm"></span><input name="terminal" required placeholder="LG000000000001"></label>
+      <label><span data-i18n="manNum"></span><input name="number" required inputmode="numeric" placeholder="12345"></label>
+      <label><span data-i18n="manSign"></span><input name="sign" inputmode="numeric" placeholder="100000000001"></label>
+      <label><span data-i18n="manDate"></span><input name="date" required placeholder="12.12.2026"></label>
+      <label><span data-i18n="manTime"></span><input name="time" placeholder="19:19"></label>
     </div>
     <div class="form-err" id="manErr"></div>
-    <div class="dlg-f"><button class="btn" type="button" id="manCancel">Bekor qilish</button><button class="btn primary" type="submit">Soliqdan olish</button></div>
+    <div class="dlg-f"><button class="btn" type="button" id="manCancel" data-i18n="bCancel"></button><button class="btn primary" type="submit" data-i18n="manGo"></button></div>
   </form>
 </div>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="/static/jsQR.js"></script>
+<script src="/static/i18n.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

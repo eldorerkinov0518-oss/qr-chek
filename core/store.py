@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS receipts (
   exported_1c TEXT NOT NULL DEFAULT '',
   rrn TEXT NOT NULL DEFAULT '',
   soliq_sent TEXT NOT NULL DEFAULT '',
+  soliq_status TEXT NOT NULL DEFAULT '',
+  soliq_date TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS receipts_dt ON receipts(dt);
@@ -78,7 +80,16 @@ class Store:
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        self._migrate()
         self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.commit()
+
+    def _migrate(self):
+        """Eski bazaga yangi ustunlarni qo'shadi (ma'lumot o'chmaydi)."""
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(receipts)")}
+        for col in ("rrn", "soliq_sent", "soliq_status", "soliq_date"):
+            if col not in have:
+                self.db.execute(f"ALTER TABLE receipts ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         self.db.commit()
 
     # ---- sozlamalar ----
@@ -250,9 +261,13 @@ class Store:
         for r in self.db.execute("SELECT id FROM slips WHERE receipt_id IS NULL").fetchall():
             self._match_slip(r["id"])
 
-    def mark_soliq_sent(self, rid: int):
+    def mark_soliq_sent(self, rid: int, status: str = "registered", date: str = ""):
+        """status: registered (ro'yxatga olingan) | deleted (o'chirilgan) | accounted (hisobga olingan)."""
         with self._lock:
-            self.db.execute("UPDATE receipts SET soliq_sent=? WHERE id=?", (_now(), rid))
+            self.db.execute(
+                "UPDATE receipts SET soliq_sent=CASE WHEN soliq_sent='' THEN ? ELSE soliq_sent END, soliq_status=?, soliq_date=? WHERE id=?",
+                (_now(), status, date, rid),
+            )
             self.db.commit()
 
     def mark_exported(self, ids: list[int]):

@@ -18,8 +18,8 @@
   <label><input disabled placeholder="Банк картаси тури" name="type"></label>
   <button type="submit" id="send">Юбориш</button>
 </form>
-<input placeholder="Қидириш" id="q">
-<table><thead><tr><th>Фискал белги</th><th>Чек рақами</th><th>RRN</th></tr></thead><tbody id="rows"></tbody></table>
+<input placeholder="Қидириш" id="q"><button type="button" id="qb">🔍</button>
+<table><thead><tr><th>№</th><th>Тадбиркорлик субъекти СТИРи</th><th>Фискал белги</th><th>Чек рақами</th><th>Харид санаси</th><th>Банк карта суммаси</th><th>ҚҚС суммаси</th><th>Жами сумма ҚҚС билан</th><th>Рўйхатга олинган сана</th><th>Ўчирилган сана</th><th>Ўчириш</th><th>Янгилаш</th></tr></thead><tbody id="rows"></tbody></table>
 </main>
 <div class="ant-select-dropdown" id="dd" style="display:none">
   <div class="ant-select-item-option" title="UZ">UZ</div><div class="ant-select-item-option" title="LG">LG</div><div class="ant-select-item-option" title="EZ">EZ</div>
@@ -32,7 +32,7 @@ document.querySelector('.ant-select-selector').addEventListener('click', () => d
 document.querySelectorAll('.ant-select-item-option').forEach(o => o.addEventListener('click', () => {
   prefix = o.textContent.trim(); document.querySelector('.ant-select-selection-item').textContent = prefix; document.getElementById('dd').style.display = 'none';
 }));
-const msg = (t) => { const d = document.createElement('div'); d.className = 'ant-message-notice'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 1500); };
+const msg = (t) => { const d = document.createElement('div'); d.className = 'ant-message-notice'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2500); };
 f.addEventListener('submit', (e) => {
   e.preventDefault();
   if (e.submitter.id === 'search') {
@@ -44,9 +44,17 @@ f.addEventListener('submit', (e) => {
     }, 300);
   } else {
     if (!f.tin.value) { msg('Аввал чекни қидиринг'); return; }
-    const tr = document.createElement('tr'); tr.innerHTML = `<td>${ins[0].value}</td><td>${f.paymentNo.value}</td><td>${f.rrnCode.value}</td>`;
-    document.getElementById('rows').appendChild(tr); msg('Муваффақиятли юборилди');
+    const all = JSON.parse(localStorage.getItem('mockRows') || '[]');
+    all.unshift([f.tin.value, ins[0].value, f.paymentNo.value, '2026-12-12', f.deliverySum.value, f.vatTotal.value, f.cardTotal.value, '2026-12-16', '', '', '']);
+    localStorage.setItem('mockRows', JSON.stringify(all)); msg('Маълумотлар муваффақиятли сақланди!'); render('');
   }
 });
+// Sahifa yangilanganda ham ro'yxat saqlanadi (haqiqiy saytdagidek). Ro'yxat 1 soniyada yuklanadi.
+function render(q) {
+  const all = JSON.parse(localStorage.getItem('mockRows') || '[]').filter(r => !q || r[1].includes(q));
+  document.getElementById('rows').innerHTML = all.map((r, i) => `<tr><td>${i + 1}</td>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+}
+setTimeout(() => render(''), 1000);
+document.getElementById('qb').onclick = () => render(document.getElementById('q').value);
 </script>
 </body></html>

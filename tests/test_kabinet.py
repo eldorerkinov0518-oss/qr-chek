@@ -24,11 +24,15 @@ def test_fill_search_rrn_submit_verify(tmp_path):
         k = Kabinet(tmp_path / "prof", url=MOCK, headless=True)
         try:
             assert await k.open() == "ready"
-            assert not await k.is_registered("100000000001")
+            await k.page.evaluate("localStorage.clear()")
+            assert await k.read_status("100000000001") is None
             r = await k.fill("LG000000000001", "12345", "100000000001", "000000000777", Decimal("300000"), Decimal("16981.13"))
             assert r.tin == "300000001" and r.vat == Decimal("16981.13") and r.mismatches == [] and r.rrn_filled
             assert await k.page.locator("input[name=rrnCode]").input_value() == "000000000777"
-            assert await k.submit_and_verify("100000000001")
+            msg, st = await k.submit("100000000001")
+            assert "муваффақиятли" in msg  # muvaffaqiyat xabari xato deb ko'rsatilmasin
+            assert st == {"status": "registered", "date": "2026-12-16"}
+            assert await k.is_registered("100000000001")
             r2 = await k.fill("LG000000000001", "12345", "100000000001", "", Decimal("300001"), Decimal("16981.13"))
             assert r2.mismatches and not r2.rrn_filled
             with pytest.raises(KabinetError):

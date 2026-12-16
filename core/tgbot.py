@@ -25,6 +25,12 @@ HELP = (
 )
 
 
+def uz_fix(s: str) -> str:
+    """O'zbek imlosi: oʻ, gʻ (U+02BB) va tutuq belgisi ʼ (U+02BC) — oddiy apostrof o'rniga."""
+    s = re.sub(r"([oOgG])['‘’`]", "\\1ʻ", s)
+    return re.sub(r"([A-Za-z])['’`]([A-Za-z])", "\\1ʼ\\2", s)
+
+
 class Bot:
     def __init__(
         self,
@@ -97,7 +103,7 @@ class Bot:
                     await asyncio.sleep(5)
 
     async def _send(self, cli, api, chat_id, text):
-        await cli.post(f"{api}/sendMessage", json={"chat_id": chat_id, "text": text[:4000], "disable_web_page_preview": True})
+        await cli.post(f"{api}/sendMessage", json={"chat_id": chat_id, "text": uz_fix(text)[:4000], "disable_web_page_preview": True})
 
     async def _handle(self, cli, api, token, msg):
         chat = msg["chat"]["id"]

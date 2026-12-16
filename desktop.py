@@ -20,6 +20,15 @@ import webbrowser
 from pathlib import Path
 
 PORT = int(os.environ.get("QRCHEK_PORT", "8765"))
+DATA = Path(os.environ.get("QRCHEK_DATA") or (Path(os.environ.get("LOCALAPPDATA", Path.home())) / "QR chek"))
+DATA.mkdir(parents=True, exist_ok=True)
+LOG = DATA / "qrchek.log"
+
+# Oynali (console=False) exe da stdout/stderr yo'q — uvicorn va logging xato bermasligi uchun faylga yo'naltiramiz
+if sys.stdout is None or sys.stderr is None:
+    _f = open(LOG, "a", encoding="utf-8", buffering=1)  # noqa: SIM115
+    sys.stdout = sys.stdout or _f
+    sys.stderr = sys.stderr or _f
 LOCAL = f"http://127.0.0.1:{PORT}"
 
 
@@ -58,7 +67,7 @@ def serve():
     from app.main import app
 
     # 0.0.0.0 — telefon ulanishi uchun; tarmoqdan kirish sozlamada yoqilmaguncha yopiq (403)
-    uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning", access_log=False)
+    uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning", access_log=False, log_config=None)
 
 
 def main():
@@ -81,4 +90,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        import traceback
+
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + traceback.format_exc() + "\n")
+        raise

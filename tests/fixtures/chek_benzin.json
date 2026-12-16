@@ -1,0 +1,6 @@
+{"ok": true,
+ "header": ["Savdo cheki/Sotuv", "ООО \"TEST AZS\"", "TEST KO'CHASI 1 0300000001", "LG000000000001", "Chek raqami: 12345", "Onlayn NKM nomi: A-PAY P10", "SN: P10A00000000000000", "12.12.2026 19:19:46"],
+ "items": [{"name": "АИ-95 топлива 1л", "qty": "17.647", "amount": "300,000.00",
+   "attrs": {"QQS qiymati": "16981.13", "QQS foizi": "6 %", "Chegirma/Boshqa": "0/0", "Shtrix kodi": "j0003", "MXIK kodi": "02710001007000000", "MXIK nomi": "AI-95 markali benzin", "O'lchov birligi": "тонна", "Markirovka kodi": "", "Komitent STIR/JSHSHIR": "0"}}],
+ "totals": {"Naqd pul": "0.00", "Bank kartalari": "300,000.00", "Bank kartasi turi": "Korporativ", "Jami to'lov": "300,000.00", "Umumiy QQS qiymati": "16,981.13"},
+ "url": "https://ofd.soliq.uz/check?t=LG000000000001&r=12345&c=20261212191900&s=100000000001"}

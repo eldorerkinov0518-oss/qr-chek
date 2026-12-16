@@ -1,0 +1,52 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>mock corporate-cheques</title></head>
+<body>
+<!-- my.soliq.uz formasining soddalashtirilgan nusxasi (tuzilishi 16.12.2026 da ko'rilgan) -->
+<main>
+<input placeholder="QR-кодни сканер қилинг">
+<form id="f">
+  <label><input value=""><span>Фискал белги</span></label>
+  <div><div><div class="ant-select-selector"><span class="ant-select-selection-search"><input type="search" readonly></span><span class="ant-select-selection-item"></span></div></div>
+  <label><input value=""></label><span>Фискал модул рақами</span></div>
+  <label><input placeholder="Чек рақами" name="paymentNo"><span>Чек рақами</span></label>
+  <button type="submit" id="search">Қидириш</button>
+  <label><input disabled placeholder="СТИР ёки ЖШШИР" name="tin"></label>
+  <label><input disabled placeholder="Банк карта суммаси" name="deliverySum"></label>
+  <label><input disabled placeholder="ҚҚС суммаси" name="vatTotal"></label>
+  <label><input disabled placeholder="Жами сумма ҚҚС билан" name="cardTotal"></label>
+  <label><input placeholder="Терминал чеки RRN коди" name="rrnCode"></label>
+  <label><input disabled placeholder="Банк картаси тури" name="type"></label>
+  <button type="submit" id="send">Юбориш</button>
+</form>
+<input placeholder="Қидириш" id="q">
+<table><thead><tr><th>Фискал белги</th><th>Чек рақами</th><th>RRN</th></tr></thead><tbody id="rows"></tbody></table>
+</main>
+<div class="ant-select-dropdown" id="dd" style="display:none">
+  <div class="ant-select-item-option" title="UZ">UZ</div><div class="ant-select-item-option" title="LG">LG</div><div class="ant-select-item-option" title="EZ">EZ</div>
+</div>
+<script>
+const KNOWN = {"100000000001|LG|000000000001|12345": ["300000001","283018.87","16981.13","300000","Корпоратив"]};
+const f = document.getElementById('f'); const ins = f.querySelectorAll('input:not([type=search])');
+let prefix = "";
+document.querySelector('.ant-select-selector').addEventListener('click', () => document.getElementById('dd').style.display = 'block');
+document.querySelectorAll('.ant-select-item-option').forEach(o => o.addEventListener('click', () => {
+  prefix = o.textContent.trim(); document.querySelector('.ant-select-selection-item').textContent = prefix; document.getElementById('dd').style.display = 'none';
+}));
+const msg = (t) => { const d = document.createElement('div'); d.className = 'ant-message-notice'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 1500); };
+f.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (e.submitter.id === 'search') {
+    const k = [ins[0].value, prefix, ins[1].value, f.paymentNo.value].join('|');
+    setTimeout(() => {
+      const v = KNOWN[k];
+      if (!v) { msg('Чек топилмади'); return; }
+      ['tin','deliverySum','vatTotal','cardTotal','type'].forEach((n, i) => f[n].value = v[i]);
+    }, 300);
+  } else {
+    if (!f.tin.value) { msg('Аввал чекни қидиринг'); return; }
+    const tr = document.createElement('tr'); tr.innerHTML = `<td>${ins[0].value}</td><td>${f.paymentNo.value}</td><td>${f.rrnCode.value}</td>`;
+    document.getElementById('rows').appendChild(tr); msg('Муваффақиятли юборилди');
+  }
+});
+</script>
+</body></html>

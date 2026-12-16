@@ -1,0 +1,84 @@
+"""Windows dasturi: ichki serverni ishga tushirib, Edge «ilova» oynasida ochadi.
+
+  QRchek.exe              — oynani ochadi (server ishlamayotgan bo'lsa, ishga tushiradi)
+  QRchek.exe --background — faqat server va Telegram bot (Windows bilan birga ishga tushganda)
+
+Oyna yopilsa ham server orqa fonda ishlayveradi — Telegram botdan cheklar kelib turadi.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+PORT = int(os.environ.get("QRCHEK_PORT", "8765"))
+LOCAL = f"http://127.0.0.1:{PORT}"
+
+
+def running() -> bool:
+    try:
+        with urllib.request.urlopen(LOCAL + "/health", timeout=1.5) as r:
+            return json.load(r).get("ok") is True
+    except Exception:
+        return False
+
+
+def edge_path() -> str | None:
+    for p in (
+        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+        shutil.which("msedge") or "",
+    ):
+        if p and Path(p).exists():
+            return p
+    return None
+
+
+def open_window():
+    edge = edge_path()
+    if edge:
+        subprocess.Popen([edge, f"--app={LOCAL}/", "--window-size=1400,900"], close_fds=True)
+    else:
+        webbrowser.open(LOCAL + "/")
+
+
+def serve():
+    if getattr(sys, "frozen", False):  # PyInstaller: modullar yonidagi papkada
+        sys.path.insert(0, str(Path(sys.executable).parent))
+    import uvicorn
+
+    from app.main import app
+
+    # 0.0.0.0 — telefon ulanishi uchun; tarmoqdan kirish sozlamada yoqilmaguncha yopiq (403)
+    uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning", access_log=False)
+
+
+def main():
+    background = "--background" in sys.argv
+    if running():
+        if not background:
+            open_window()
+        return
+    if not background:
+
+        def opener():
+            for _ in range(60):
+                if running():
+                    open_window()
+                    return
+                time.sleep(0.5)
+
+        threading.Thread(target=opener, daemon=True).start()
+    serve()
+
+
+if __name__ == "__main__":
+    main()

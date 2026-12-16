@@ -76,6 +76,9 @@ label.check{flex-direction:row;align-items:center;gap:10px;font-size:13px;color:
 label.check input{height:18px;width:18px}
 .modal{position:fixed;inset:0;background:rgba(15,27,45,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
 .dialog{background:#fff;border-radius:16px;padding:20px;width:min(560px,100%);max-height:100%;overflow:auto}
+.dialog.wide{width:min(760px,100%)}
+.rrn-in{width:100%;height:34px;border:1px solid #D5DCE5;border-radius:8px;padding:0 10px;font:13px inherit;font-family:inherit}
+.rrn-in:focus{outline:2px solid #9ED9CC;border-color:var(--acc)}
 .dlg-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .dlg-f{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .icon{width:36px;height:36px;border:none;background:transparent;border-radius:8px;font-size:16px;cursor:pointer;color:var(--muted)}.icon:hover{background:#F1F4F8}

@@ -203,23 +203,31 @@ async function kabinetFill(id, btn) {
 
 function confirmBatch() {
   const rows = S.rows.filter((r) => S.checked.has(r.id));
-  const ready = rows.filter((r) => r.status === "ok" && r.vat > 0 && r.rrn && !r.soliq_sent);
-  const skip = rows.length - ready.length;
+  const why = (r) => (r.status !== "ok" ? "Soliqdan hali olinmagan" : r.soliq_sent ? "Avval yuborilgan" : !(r.vat > 0) ? "QQS yo'q" : "");
   const m = document.createElement("div");
   m.className = "modal";
-  m.innerHTML = `<div class="dialog"><div class="dlg-h"><h2>my.soliq.uz ga yuborish</h2><button class="icon" aria-label="Yopish" data-x>✕</button></div>
-    <p class="muted small" style="margin-top:0">Dastur har bir chekni formaga kiritadi, summa va QQS ni saytdagi bilan solishtiradi, mos kelsa «Юбориш» ni bosadi va ro'yxatdan tekshiradi.</p>
-    <table class="t"><thead><tr><th scope="col" style="width:45%">Sotuvchi</th><th scope="col" class="r" style="width:20%">Jami</th><th scope="col" class="r" style="width:17%">QQS</th><th scope="col" style="width:18%">RRN</th></tr></thead>
-    <tbody>${ready.map((r) => `<tr><td>${esc(r.seller)}<div class="sub">${fmtDt(r.dt)} ${fmtTime(r.dt)}</div></td><td class="r">${money(r.total, 0)}</td><td class="r">${money(r.vat)}</td><td class="small">${esc(r.rrn)}</td></tr>`).join("") || `<tr><td>Yuborishga tayyor chek yo'q</td><td><br></td><td><br></td><td><br></td></tr>`}</tbody></table>
-    ${skip ? `<p class="unit-warn">${skip} ta chek o'tkazib yuboriladi: QQS yoki RRN yo'q, yoki avval yuborilgan.</p>` : ""}
-    <div class="dlg-f"><button class="btn" data-x>Bekor qilish</button><button class="btn primary" id="bGo" ${ready.length ? "" : "disabled"}>${ready.length} ta chekni yuborish</button></div></div>`;
+  m.innerHTML = `<div class="dialog wide"><div class="dlg-h"><h2>my.soliq.uz ga yuborish</h2><button class="icon" aria-label="Yopish" data-x>✕</button></div>
+    <p class="muted small" style="margin-top:0">Dastur har bir chekni formaga kiritadi, summa va QQS ni saytdagi bilan solishtiradi, mos kelsa «Юбориш» ni bosadi va ro'yxatdan tekshiradi. RRN yo'q cheklar uchun bank chekidagi 12 xonali RRN ni shu yerda yozing.</p>
+    <div class="scroll-x"><table class="t"><thead><tr><th scope="col" style="width:38%">Sotuvchi</th><th scope="col" class="r" style="width:16%">Jami</th><th scope="col" class="r" style="width:14%">QQS</th><th scope="col" style="width:32%">RRN</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr data-id="${r.id}"><td>${esc(r.seller || "—")}<div class="sub">${fmtDt(r.dt)} ${fmtTime(r.dt)}</div></td><td class="r">${money(r.total, 0)}</td><td class="r">${money(r.vat)}</td>
+      <td>${why(r) ? `<span class="chip exp">${why(r)}</span>` : r.rrn ? `<span class="small">${esc(r.rrn)}</span>` : `<label class="sr" for="rr${r.id}">RRN</label><input class="rrn-in" id="rr${r.id}" data-id="${r.id}" inputmode="numeric" maxlength="12" placeholder="RRN (12 raqam)">`}</td></tr>`).join("")}</tbody></table></div>
+    <div class="form-err" id="bErr"></div>
+    <div class="dlg-f"><button class="btn" data-x>Bekor qilish</button><button class="btn primary" id="bGo"></button></div></div>`;
   document.body.appendChild(m);
+  const readyIds = () => rows.filter((r) => !why(r) && (r.rrn || /^\d{12}$/.test(($(`#rr${r.id}`, m) || {}).value || ""))).map((r) => r.id);
+  const refresh = () => { const n = readyIds().length; $("#bGo", m).textContent = `${n} ta chekni yuborish`; $("#bGo", m).disabled = !n; $("#bErr", m).textContent = ""; };
+  refresh();
+  m.addEventListener("input", (e) => { if (e.target.classList.contains("rrn-in")) { e.target.value = e.target.value.replace(/\D/g, ""); refresh(); } });
   m.addEventListener("click", (e) => { if (e.target.dataset.x !== undefined || e.target === m) m.remove(); });
   $("#bGo", m).onclick = async () => {
+    const ids = readyIds();
+    try {
+      for (const inp of $$(".rrn-in", m)) if (/^\d{12}$/.test(inp.value)) await api(`/api/receipts/${inp.dataset.id}/rrn`, { method: "POST", body: { rrn: inp.value } });
+    } catch (e) { $("#bErr", m).textContent = e.message; return; }
     m.remove();
     try {
       await api("/api/kabinet/open", { method: "POST" });
-      await api("/api/kabinet/send", { method: "POST", body: { ids: ready.map((r) => r.id), confirm: true } });
+      await api("/api/kabinet/send", { method: "POST", body: { ids, confirm: true } });
       pollJob();
     } catch (e) { toast(e.message, "bad"); }
   };

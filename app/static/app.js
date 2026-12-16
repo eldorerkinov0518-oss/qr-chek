@@ -71,7 +71,8 @@ function chip(r) {
   if (r.status === "pending") return `<span class="chip pend">Kutilmoqda</span>`;
   if (r.soliq_sent) return `<span class="chip ok">Soliqda ✓</span>`;
   if (r.warnings && r.warnings.length) return `<span class="chip warn">Tekshiring</span>`;
-  if (r.vat > 0 && !r.rrn) return `<span class="chip warn">RRN yo'q</span>`;
+  if (!(r.vat > 0)) return `<span class="chip exp" title="Sotuvchi QQS to'lovchi emas — my.soliq.uz ga yuborilmaydi">QQSsiz</span>`;
+  if (!r.rrn) return `<span class="chip warn">RRN yo'q</span>`;
   return `<span class="chip ok">Tayyor</span>`;
 }
 
@@ -145,7 +146,7 @@ async function openDetail(id) {
   }).join("");
   const warns = r.warnings.length ? `<div class="note-box"><div class="t2">Tekshiring</div>${r.warnings.map(esc).join("<br>")}</div>` : "";
   const isCard = r.card > 0, hasVat = r.vat > 0;
-  const soliqBox = !hasVat ? "" : r.soliq_sent
+  const soliqBox = !hasVat ? `<div class="note-box info"><div class="t2">QQSsiz chek</div>Sotuvchi QQS to'lovchi emas (QQS 0%), shuning uchun bu chek my.soliq.uz ga korporativ karta cheki sifatida yuborilmaydi. 1C fayl va reestrga kiradi.</div>` : r.soliq_sent
     ? `<div class="note-box info"><div class="t2">my.soliq.uz da ro'yxatga olingan ✓</div>${esc(r.soliq_sent.replace("T", " "))}</div>`
     : `<div class="soliq-box"><div class="t2">my.soliq.uz — korporativ karta cheki</div>
         <div class="rrn-row"><label>RRN (bank cheki)<input id="dRrn" inputmode="numeric" maxlength="12" placeholder="12 xonali raqam" value="${esc(r.rrn)}"></label>
@@ -203,7 +204,7 @@ async function kabinetFill(id, btn) {
 
 function confirmBatch() {
   const rows = S.rows.filter((r) => S.checked.has(r.id));
-  const why = (r) => (r.status !== "ok" ? "Soliqdan hali olinmagan" : r.soliq_sent ? "Avval yuborilgan" : !(r.vat > 0) ? "QQS yo'q" : "");
+  const why = (r) => (r.status !== "ok" ? "Soliqdan hali olinmagan" : r.soliq_sent ? "Avval yuborilgan" : !(r.vat > 0) ? "QQSsiz chek — yuborilmaydi" : "");
   const m = document.createElement("div");
   m.className = "modal";
   m.innerHTML = `<div class="dialog wide"><div class="dlg-h"><h2>my.soliq.uz ga yuborish</h2><button class="icon" aria-label="Yopish" data-x>✕</button></div>

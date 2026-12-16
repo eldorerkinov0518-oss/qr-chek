@@ -26,6 +26,10 @@ BAYAN MEDICAL uchun xarid cheklarini (fiskal cheklar, QR kodli) avtomatik qayta 
   oldin summa/QQS ni saytdagi bilan solishtiradi, keyin «Ҳисобга олинган чеклар» dan tekshiradi.
 - 2026-12-16: RRN — bank terminali chekining rasmidan OCR (summa va vaqt ±20 daqiqa bo'yicha fiskal chekka biriktiriladi), bo'lmasa qo'lda.
 - 2026-12-16: Android ilova hozircha yo'q — Telegram bot bilan 1–2 hafta sinaladi.
+- 2026-12-16: Didox ko'rinishidagi 1C fayli haqiqiy 1C da sinaldi — yaxshi yuklandi (foydalanuvchi tasdiqladi).
+- 2026-12-16: my.soliq.uz ga 2 ta chek dastur orqali yuborildi va saytda ro'yxatga olindi. Holat forma ostidagi ro'yxatdan
+  (Рўйхатга олинган сана / Ўчирилган сана) olinadi; «Маълумотлар муваффақиятли сақланди!» — muvaffaqiyat.
+- 2026-12-16: Interfeys o'zbek (oʻ, gʻ, ʼ imlosi) va rus tilida; Inter shrifti dastur ichida.
 
 ## Texnologiya
 Python 3.12, FastAPI + SQLite (kichik bir kishilik vosita — Django/PostgreSQL shart emas), Playwright (Edge),
@@ -55,7 +59,8 @@ Windows: PyInstaller + Inno Setup, GitHub Actions'da yig'iladi.
 - Haqiqiy saytlarda tekshirilgan: ofd.soliq.uz chek sahifasi o'qildi; my.soliq.uz da «Қидириш» qo'lda sinaldi (Юбориш bosilmagan).
 - Kutilmoqda: 1C da Didox faylni yuklab sinash (б/н shartnoma, литр); Windows setup.exe yig'ish; haqiqiy «Юбориш» natijasini ko'rish.
 
-## Keyingi qadamlar
-1. GitHub repo + Actions → setup.exe.
-2. Foydalanuvchi sinovi: 2D skaner, bot, my.soliq.uz bitta chek bilan.
-3. Kerak bo'lsa: Telegram Mini App (bot ichida QR skaner tugmasi), Android ilova, ERP server versiyasi.
+## Keyingi qadamlar (17.12.2026 rejasi)
+1. Hisob-faktura QR orqali kirim (maket: dizayn kanvasidagi 3 ekran). Namunalar kerak: QR ko'rinadigan Didox faktura,
+   farm faktura, aksizli faktura. Aksiz ustuni 1C yuklovchisida bor («Акциз»).
+2. Android ilova — bot bilan ishlash tajribasidan keyin qaror qilinadi (ehtiyojlarini aniqlash).
+3. Keyinroq: Telegram Mini App (bot ichida QR skaner), ERP server versiyasi.

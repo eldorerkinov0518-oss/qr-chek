@@ -32,6 +32,7 @@ Source: "..\dist\QRchek\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdir
 
 [Icons]
 Name: "{group}\QR chek o'quvchi"; Filename: "{app}\QRchek.exe"
+Name: "{group}\QR chek — kompyuter sozlamalari"; Filename: "{app}\QRchek.exe"; Parameters: "--local"
 Name: "{autodesktop}\QR chek o'quvchi"; Filename: "{app}\QRchek.exe"; Tasks: desktopicon
 Name: "{userstartup}\QR chek o'quvchi"; Filename: "{app}\QRchek.exe"; Parameters: "--background"; Tasks: autostart
 

@@ -1,0 +1,87 @@
+from fastapi.testclient import TestClient
+
+URL = "https://ofd.soliq.uz/check?t=LG000000000001&r=12345&c=20261212191946&s=100000000001"
+
+
+def login(m, username, password):
+    c = TestClient(m.app)
+    r = c.post("/api/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    return c
+
+
+def test_login_required_and_bootstrap_admin(server):
+    c, m = server
+    assert c.get("/api/receipts").status_code == 401
+    assert c.get("/api/me").status_code == 401
+    assert c.post("/api/login", json={"username": "admin", "password": "notogri"}).status_code == 401
+    admin = login(m, "admin", "admin-parol-123")
+    assert admin.get("/api/me").json()["me"]["role"] == "admin"
+    assert admin.get("/api/receipts").status_code == 200
+
+
+def test_users_see_own_receipts_unless_allowed(server):
+    c, m = server
+    admin = login(m, "admin", "admin-parol-123")
+    for u in ({"username": "ali", "password": "ali-parol-1"}, {"username": "vali", "password": "vali-parol-1"},
+              {"username": "buxgalter", "password": "bux-parol-1", "can_view_all": True, "can_send_soliq": True}):  # fmt: skip
+        assert admin.post("/api/users", json=u).status_code == 200
+    ali, vali, bux = login(m, "ali", "ali-parol-1"), login(m, "vali", "vali-parol-1"), login(m, "buxgalter", "bux-parol-1")
+    rid = ali.post("/api/scan", json={"text": URL}).json()["row"]["id"]
+    assert ali.get("/api/receipts").json()["summary"]["count"] == 1
+    assert vali.get("/api/receipts").json()["summary"]["count"] == 0
+    assert vali.get(f"/api/receipts/{rid}").status_code == 404
+    rows = bux.get("/api/receipts").json()["receipts"]
+    assert rows[0]["created_by_name"] == "ali"  # kim kiritgani ko'rinadi
+    assert admin.get(f"/api/receipts/{rid}").status_code == 200
+    # ali my.soliq.uz ga yubora olmaydi, sozlamani o'zgartira olmaydi
+    assert ali.post(f"/api/kabinet/fill/{rid}").status_code == 403
+    assert ali.put("/api/settings", json={"fuel_liter": False}).status_code == 403
+
+
+def test_soliq_job_goes_through_computer_agent(server):
+    c, m = server
+    admin = login(m, "admin", "admin-parol-123")
+    rid = admin.post("/api/scan", json={"text": URL}).json()["row"]["id"]
+    admin.post(f"/api/receipts/{rid}/rrn", json={"rrn": "000000000777"})
+    items = admin.post("/api/kabinet/send", json={"ids": [rid], "confirm": True}).json()["items"]
+    job_id = items[0]["job"]
+    assert admin.get("/api/kabinet/state").json()["agent_online"] is False
+    token = admin.post("/api/agent-token").json()["token"]
+    agent = TestClient(m.app, headers={"Authorization": f"Bearer {token}"})
+    assert TestClient(m.app, headers={"Authorization": "Bearer xato"}).get("/api/agent/next").status_code == 401
+    job = agent.get("/api/agent/next").json()["job"]
+    assert job["id"] == job_id and job["kind"] == "send"
+    assert job["payload"]["sign"] == "100000000001" and job["payload"]["rrn"] == "000000000777"
+    assert agent.get("/api/agent/next").json()["job"] is None  # bitta ish ikki marta berilmaydi
+    agent.post(
+        f"/api/agent/done/{job_id}", json={"ok": True, "message": "Yuborildi", "status": {"status": "registered", "date": "2026-12-17"}}
+    )
+    assert admin.get(f"/api/jobs?ids={job_id}").json()["jobs"][0]["status"] == "done"
+    row = admin.get(f"/api/receipts/{rid}").json()
+    assert row["soliq_status"] == "registered" and row["soliq_date"] == "2026-12-17"
+    assert admin.get("/api/kabinet/state").json()["agent_online"] is True
+
+
+def test_import_from_computer_without_duplicates(server, tmp_path):
+    c, m = server
+    from core.receipt import parse_qr
+    from core.store import Store
+    from tests.conftest import FakeFetcher
+
+    local = Store(tmp_path / "local" / "cheklar.db")
+    import asyncio
+
+    qr = parse_qr(URL)
+    rc, raw = asyncio.run(FakeFetcher().fetch(qr))
+    rid = local.save_ok(qr, rc, raw)
+    local.set_rrn(rid, "000000000777")
+    local.mark_soliq_sent(rid, "registered", "2026-12-16")
+    admin = login(m, "admin", "admin-parol-123")
+    token = admin.post("/api/agent-token").json()["token"]
+    agent = TestClient(m.app, headers={"Authorization": f"Bearer {token}"})
+    assert agent.post("/api/agent/import", json=local.export_all()).json() == {"added": 1, "updated": 0}
+    assert agent.post("/api/agent/import", json=local.export_all()).json() == {"added": 0, "updated": 0}
+    row = admin.get("/api/receipts").json()["receipts"][0]
+    assert row["rrn"] == "000000000777" and row["soliq_status"] == "registered"
+    assert admin.post("/api/scan", json={"text": URL}).status_code == 409

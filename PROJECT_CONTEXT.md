@@ -30,6 +30,14 @@ BAYAN MEDICAL uchun xarid cheklarini (fiskal cheklar, QR kodli) avtomatik qayta 
 - 2026-12-16: my.soliq.uz ga 2 ta chek dastur orqali yuborildi va saytda ro'yxatga olindi. Holat forma ostidagi ro'yxatdan
   (Рўйхатга олинган сана / Ўчирилган сана) olinadi; «Маълумотлар муваффақиятли сақланди!» — muvaffaqiyat.
 - 2026-12-16: Interfeys o'zbek (oʻ, gʻ, ʼ imlosi) va rus tilida; Inter shrifti dastur ichida.
+- 2026-12-17: C varianti — umumiy baza Bayan ERP serverida: `chek.<SITE_HOST>` (hozir chek.95-182-118-199.sslip.io).
+  Server rejimi (QRCHEK_MODE=server): login/parol, rollar (admin, xodim); admin har xodimga «hamma cheklarni ko'radi»
+  va «my.soliq.uz ga yuboradi» huquqini beradi; aks holda xodim faqat o'zi kiritganini ko'radi. Telegram bot serverda,
+  xodim Telegram ID orqali o'z foydalanuvchisiga bog'lanadi (chek kim nomidan kiritilgani saqlanadi).
+- 2026-12-17: my.soliq.uz — serverda navbat (jobs); ЭЦП turgan kompyuterdagi Windows dasturi «agent» bo'lib
+  ishlarni oladi (agent tokeni bilan), o'zida bajaradi va natijani qaytaradi. Desktop ham shu navbat modelida ishlaydi.
+- 2026-12-17: Serverga joylash Bayan ERP deploy'i orqali (MXIK sayti kabi) — bayan-erp ga PR, Eldor tasdiqlaydi.
+  Server bazasi SQLite (/data, bitta jarayon), har tun 02:00 zaxira (30 ta). Birinchi admin: QRCHEK_ADMIN_PASSWORD.
 
 ## Texnologiya
 Python 3.12, FastAPI + SQLite (kichik bir kishilik vosita — Django/PostgreSQL shart emas), Playwright (Edge),
@@ -46,7 +54,10 @@ Windows: PyInstaller + Inno Setup, GitHub Actions'da yig'iladi.
 - core/kabinet.py — my.soliq.uz formasi
 - core/tgbot.py — Telegram bot (long polling)
 - app/main.py — API; app/static — interfeys
-- desktop.py — Windows ishga tushiruvchi (Edge --app oynasi, --background)
+- desktop.py — Windows ishga tushiruvchi (Edge --app oynasi, --background, --local)
+- core/agent.py — my.soliq.uz ishlari (fill/send/refresh) va agent sikli
+- app/server.py — server: login, foydalanuvchilar, agent API, zaxira; app/desktop_api.py — serverga ulash, ko'chirish
+- deploy/Dockerfile — server obrazi (Playwright Chromium bilan)
 
 ## Buzilmaydigan qoidalar
 - GitHub'ga faqat test ma'lumot (tests/fixtures dagi raqamlar o'zgartirilgan). Haqiqiy cheklar, rekvizitlar, tokenlar — yo'q.

@@ -36,9 +36,11 @@ class Bot:
         self,
         get_settings: Callable[[], dict],
         save_settings: Callable[[dict], None],
-        on_text: Callable[[str], Awaitable[list[str]]],
-        on_image: Callable[[bytes, str], Awaitable[list[str]]],
+        on_text: Callable[..., Awaitable[list[str]]],
+        on_image: Callable[..., Awaitable[list[str]]],
+        resolve_user: Callable[[str], dict | None] | None = None,
     ):
+        self.resolve_user = resolve_user  # server: Telegram ID → dastur foydalanuvchisi
         self.get_settings = get_settings
         self.save_settings = save_settings
         self.on_text = on_text
@@ -111,15 +113,19 @@ class Bot:
         uid = str(user.get("id", ""))
         st = self.get_settings()
         allowed = {str(x).strip() for x in st.get("tg_allowed", [])}
+        app_user = self.resolve_user(uid) if self.resolve_user else None
+        name = " ".join(x for x in (user.get("first_name"), user.get("last_name")) if x) or user.get("username", "")
+        sender = {"id": uid, "name": name, "user": app_user}
+        if app_user:
+            allowed.add(uid)
         if uid not in allowed:
             # birinchi foydalanuvchi — dastur egasi (sozlamada "egani kutish" yoqilgan bo'lsa)
-            if st.get("tg_claim_owner") and not allowed:
+            if st.get("tg_claim_owner") and not allowed and not self.resolve_user:
                 allowed.add(uid)
                 self.save_settings({"tg_allowed": sorted(allowed), "tg_claim_owner": False})
                 await self._send(cli, api, chat, "✅ Siz bot egasi sifatida qo'shildingiz.\n\n" + HELP)
                 return
             req = st.get("tg_requests", [])
-            name = " ".join(x for x in (user.get("first_name"), user.get("last_name")) if x) or user.get("username", "")
             if uid not in [r.get("id") for r in req]:
                 req.append({"id": uid, "name": name, "username": user.get("username", "")})
                 self.save_settings({"tg_requests": req[-50:]})
@@ -127,7 +133,8 @@ class Bot:
                 cli,
                 api,
                 chat,
-                f"Sizga hali ruxsat berilmagan. Dastur egasi «Sozlamalar → Telegram bot» bo'limida sizni tasdiqlashi kerak.\nSizning ID: {uid}",
+                "Sizga hali ruxsat berilmagan. Administrator sizni dasturda tasdiqlashi kerak"
+                f" (Sozlamalar → Foydalanuvchilar yoki Telegram bot).\nSizning Telegram ID: {uid}",
             )
             return
         text = msg.get("text") or msg.get("caption") or ""
@@ -136,20 +143,20 @@ class Bot:
             return
         replies: list[str] = []
         for url in URL_RE.findall(text):
-            replies += await self.on_text(url)
+            replies += await self.on_text(url, sender)
         file_id = None
-        name = ""
+        fname = ""
         if msg.get("photo"):
             file_id = msg["photo"][-1]["file_id"]  # eng katta o'lcham
-            name = "rasm.jpg"
+            fname = "rasm.jpg"
         elif msg.get("document", {}).get("mime_type", "").startswith("image/"):
             file_id = msg["document"]["file_id"]
-            name = msg["document"].get("file_name", "rasm")
+            fname = msg["document"].get("file_name", "rasm")
         if file_id:
             info = (await cli.get(f"{api}/getFile", params={"file_id": file_id})).json()
             path = info["result"]["file_path"]
             data = (await cli.get(f"https://api.telegram.org/file/bot{token}/{path}")).content
-            replies += await self.on_image(data, name)
+            replies += await self.on_image(data, fname, sender)
         if not replies and text and not file_id:
             replies = ["Chek havolasi yoki rasm topilmadi. QR havolasini yoki chek rasmini yuboring."]
         if replies:

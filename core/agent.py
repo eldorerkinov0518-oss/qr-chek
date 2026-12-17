@@ -1,0 +1,127 @@
+"""my.soliq.uz ishlari navbati va ularni bajaruvchi «agent».
+
+Ish turlari (jobs.kind):
+  fill    — formani to'ldirish (RRN bilan); «Юбориш» ni foydalanuvchi o'zi bosadi
+  send    — to'ldirish, summa/QQS mosligini tekshirish, «Юбориш», holatni ro'yxatdan olish
+  refresh — faqat holatni ro'yxatdan o'qish
+
+Desktop (alohida): ishlar shu kompyuterdagi bazada navbatga qo'yiladi va shu yerda bajariladi.
+Server: ishlar serverda navbatga qo'yiladi; ЭЦП kaliti turgan kompyuterdagi dastur (agent)
+ularni API orqali olib, o'zida bajaradi va natijani serverga qaytaradi.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from decimal import Decimal
+
+log = logging.getLogger("qrchek.agent")
+
+# Kompyuter agentining holati (desktop sozlamalarida ko'rinadi)
+AGENT: dict = {"connected": False, "server": "", "last_ok": 0.0, "last_error": "", "done": 0}
+
+
+def payload_for(store, job: dict) -> dict | None:
+    """Agentga kerakli ma'lumot (chekning o'zi emas — faqat formaga kerakli raqamlar)."""
+    row = store.get_row(job["receipt_id"])
+    rc = store.receipt(row) if row else None
+    if not rc:
+        return None
+    return {
+        "terminal": rc.terminal,
+        "number": rc.number,
+        "sign": rc.sign,
+        "rrn": row["rrn"],
+        "total": str(rc.total),
+        "vat": str(rc.vat_total),
+        "seller": rc.seller,
+    }
+
+
+async def run_op(kabinet, kind: str, p: dict) -> dict:
+    """Bitta ishni bajaradi. Natija: {ok, message, status?: {status, date}, fill?: {...}}."""
+    from .kabinet import KabinetError
+
+    try:
+        await kabinet.open()
+        st = await kabinet.read_status(p["sign"])
+        if kind == "refresh":
+            if not st:
+                return {"ok": False, "message": "Hali ro'yxatda ko'rinmayapti"}
+            msg = "Soliqda ro'yxatga olingan" if st["status"] == "registered" else "Soliqda o'chirilgan"
+            return {"ok": st["status"] == "registered", "message": msg, "status": st}
+        if st and st["status"] == "registered":
+            return {"ok": True, "message": "Bu chek my.soliq.uz da allaqachon ro'yxatga olingan", "status": st}
+        if kind == "send" and not p.get("rrn"):
+            return {"ok": False, "message": "RRN yo'q — bank cheki rasmini yuklang yoki RRN ni yozing"}
+        f = await kabinet.fill(p["terminal"], p["number"], p["sign"], p.get("rrn", ""), Decimal(p["total"]), Decimal(p["vat"]))
+        if kind == "fill":
+            msg = "Forma to'ldirildi. Ochilgan oynada tekshirib «Юбориш» ni bosing, keyin «Holatini tekshirish» ni bosing."
+            if not f.rrn_filled:
+                msg = "Forma to'ldirildi, lekin RRN yo'q — oynada RRN ni yozing yoki bank cheki rasmini yuklang. " + msg
+            if f.mismatches:
+                msg = "Diqqat: " + "; ".join(f.mismatches) + ". " + msg
+            return {"ok": True, "message": msg, "fill": f.as_dict()}
+        if f.mismatches:
+            return {"ok": False, "message": "Yuborilmadi: " + "; ".join(f.mismatches)}
+        _m, st = await kabinet.submit(p["sign"])
+        return {"ok": True, "message": "Yuborildi — soliqda ro'yxatga olindi", "status": st}
+    except KabinetError as e:
+        return {"ok": False, "message": str(e)}
+    except Exception as e:  # brauzer yopilgan va h.k. — ish xato bilan tugaydi, navbat to'xtamaydi
+        log.exception("agent ishi")
+        return {"ok": False, "message": f"Xato: {e}"}
+
+
+def apply_result(store, job: dict, res: dict):
+    st = res.get("status")
+    if st and st.get("status") in ("registered", "deleted"):
+        store.mark_soliq_sent(job["receipt_id"], st["status"], st.get("date", ""))
+    store.finish_job(job["id"], bool(res.get("ok")), res.get("message", ""))
+
+
+async def agent_loop(store, kabinet):
+    """Desktop: server ulangan bo'lsa — server navbatidan, aks holda o'z navbatidan ishlaydi."""
+    import httpx
+
+    while True:
+        try:
+            st = store.settings()
+            url = (st.get("server_url") or "").rstrip("/")
+            token = st.get("server_agent_token") or ""
+            if url and token:
+                AGENT.update(server=url)
+                async with httpx.AsyncClient(timeout=30, headers={"Authorization": f"Bearer {token}"}) as cli:
+                    r = await cli.get(f"{url}/api/agent/next")
+                    if r.status_code == 401:
+                        AGENT.update(connected=False, last_error="Agent tokeni noto'g'ri yoki bekor qilingan")
+                        await asyncio.sleep(30)
+                        continue
+                    r.raise_for_status()
+                    AGENT.update(connected=True, last_ok=time.time(), last_error="")
+                    job = r.json().get("job")
+                    if job:
+                        async with kabinet.lock:
+                            res = await run_op(kabinet, job["kind"], job["payload"])
+                        await cli.post(f"{url}/api/agent/done/{job['id']}", json=res)
+                        AGENT["done"] += 1
+                        continue  # navbatda yana bo'lishi mumkin
+            else:
+                AGENT.update(connected=False, server="")
+                job = store.claim_job()
+                if job:
+                    p = payload_for(store, job)
+                    if not p:
+                        store.finish_job(job["id"], False, "Chek topilmadi")
+                        continue
+                    async with kabinet.lock:
+                        res = await run_op(kabinet, job["kind"], p)
+                    apply_result(store, job, res)
+                    continue
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            AGENT.update(connected=False, last_error=str(e)[:200])
+        await asyncio.sleep(2)

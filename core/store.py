@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import re
+import secrets
 import sqlite3
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .exports import Company
@@ -33,6 +36,8 @@ CREATE TABLE IF NOT EXISTS receipts (
   soliq_sent TEXT NOT NULL DEFAULT '',
   soliq_status TEXT NOT NULL DEFAULT '',
   soliq_date TEXT NOT NULL DEFAULT '',
+  created_by INTEGER,
+  created_by_name TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS receipts_dt ON receipts(dt);
@@ -45,7 +50,38 @@ CREATE TABLE IF NOT EXISTS slips (
   receipt_id INTEGER REFERENCES receipts(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  full_name TEXT NOT NULL DEFAULT '',
+  pw_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin','user')),
+  can_view_all INTEGER NOT NULL DEFAULT 0,
+  can_send_soliq INTEGER NOT NULL DEFAULT 0,
+  tg_id TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  receipt_id INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('fill','send','refresh')),
+  status TEXT NOT NULL CHECK (status IN ('queued','running','done','error')) DEFAULT 'queued',
+  message TEXT NOT NULL DEFAULT '',
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status, id);
 """
+
+ROLES = ("admin", "user")
+SESSION_DAYS = 30
 
 DEFAULT_SETTINGS = {
     "company": Company().__dict__,
@@ -59,6 +95,9 @@ DEFAULT_SETTINGS = {
     "tg_claim_owner": True,  # birinchi yozgan odam — bot egasi
     "lan_enabled": False,  # telefondan Wi-Fi orqali kirish
     "lan_pin": "",
+    "agent_token_hash": "",  # server: kompyuter agenti (my.soliq.uz) tokeni xeshi
+    "server_url": "",  # kompyuter: ulangan server manzili
+    "server_agent_token": "",  # kompyuter: agent tokeni (faqat shu kompyuterda)
 }
 
 SLIP_WINDOW_MIN = 20  # bank cheki va fiskal chek vaqti orasidagi ruxsat etilgan farq
@@ -87,9 +126,11 @@ class Store:
     def _migrate(self):
         """Eski bazaga yangi ustunlarni qo'shadi (ma'lumot o'chmaydi)."""
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(receipts)")}
-        for col in ("rrn", "soliq_sent", "soliq_status", "soliq_date"):
+        for col in ("rrn", "soliq_sent", "soliq_status", "soliq_date", "created_by_name"):
             if col not in have:
                 self.db.execute(f"ALTER TABLE receipts ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+        if "created_by" not in have:
+            self.db.execute("ALTER TABLE receipts ADD COLUMN created_by INTEGER")
         self.db.commit()
 
     # ---- sozlamalar ----
@@ -116,19 +157,19 @@ class Store:
         r = self.db.execute("SELECT id, dt, seller, status FROM receipts WHERE key=?", (key,)).fetchone()
         return dict(r) if r else None
 
-    def add_pending(self, qr: QRData, error: str) -> int:
+    def add_pending(self, qr: QRData, error: str, by: tuple[int | None, str] = (None, "")) -> int:
         with self._lock:
             ex = self.find_key(qr.key)
             if ex:
                 raise Duplicate(ex)
             cur = self.db.execute(
-                "INSERT INTO receipts(key, url, status, error, dt, number, created_at) VALUES (?,?,?,?,?,?,?)",
-                (qr.key, qr.url, "pending", error, datetime.strptime(qr.when, "%Y%m%d%H%M%S").isoformat(), qr.number, _now()),
+                "INSERT INTO receipts(key, url, status, error, dt, number, created_by, created_by_name, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                (qr.key, qr.url, "pending", error, datetime.strptime(qr.when, "%Y%m%d%H%M%S").isoformat(), qr.number, *by, _now()),
             )
             self.db.commit()
             return cur.lastrowid
 
-    def save_ok(self, qr: QRData, rc: Receipt, raw: dict) -> int:
+    def save_ok(self, qr: QRData, rc: Receipt, raw: dict, by: tuple[int | None, str] = (None, "")) -> int:
         """Yangi chekni saqlaydi yoki kutilayotgan (pending) chekni yangilaydi."""
         vals = (
             json.dumps(raw, ensure_ascii=False),
@@ -151,9 +192,9 @@ class Store:
                 rid = ex["id"]
             else:
                 cur = self.db.execute(
-                    "INSERT INTO receipts(key, url, status, raw, dt, seller, stir, number, total, vat, created_at)"
-                    " VALUES (?,?,'ok',?,?,?,?,?,?,?,?)",
-                    (qr.key, qr.url, *vals, _now()),
+                    "INSERT INTO receipts(key, url, status, raw, dt, seller, stir, number, total, vat, created_by, created_by_name, created_at)"
+                    " VALUES (?,?,'ok',?,?,?,?,?,?,?,?,?,?)",
+                    (qr.key, qr.url, *vals, *by, _now()),
                 )
                 rid = cur.lastrowid
             self.db.commit()
@@ -178,17 +219,25 @@ class Store:
                 it.unit = "литр"
         return rc
 
-    def list_rows(self, month: str | None = None) -> list[dict]:
-        q = "SELECT * FROM receipts"
-        args: tuple = ()
+    def list_rows(self, month: str | None = None, owner: int | None = None) -> list[dict]:
+        """owner berilsa — faqat shu foydalanuvchi kiritgan cheklar."""
+        q = "SELECT * FROM receipts WHERE 1=1"
+        args: list = []
         if month:
-            q += " WHERE substr(dt,1,7)=?"
-            args = (month,)
+            q += " AND substr(dt,1,7)=?"
+            args.append(month)
+        if owner is not None:
+            q += " AND created_by=?"
+            args.append(owner)
         q += " ORDER BY dt DESC, id DESC"
         return [dict(r) for r in self.db.execute(q, args)]
 
-    def months(self) -> list[str]:
-        return [r[0] for r in self.db.execute("SELECT DISTINCT substr(dt,1,7) m FROM receipts WHERE dt IS NOT NULL ORDER BY m DESC")]
+    def months(self, owner: int | None = None) -> list[str]:
+        q, a = "SELECT DISTINCT substr(dt,1,7) m FROM receipts WHERE dt IS NOT NULL", []
+        if owner is not None:
+            q += " AND created_by=?"
+            a.append(owner)
+        return [r[0] for r in self.db.execute(q + " ORDER BY m DESC", a)]
 
     def set_override(self, rid: int, item: int, unit: str):
         with self._lock:
@@ -279,6 +328,234 @@ class Store:
         with self._lock:
             self.db.execute("DELETE FROM receipts WHERE id=?", (rid,))
             self.db.commit()
+
+    # ---- foydalanuvchilar (server rejimi) ----
+    def users(self) -> list[dict]:
+        return [_user_public(dict(r)) for r in self.db.execute("SELECT * FROM users ORDER BY role, full_name, username")]
+
+    def user(self, uid: int) -> dict | None:
+        r = self.db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        return _user_public(dict(r)) if r else None
+
+    def user_by_tg(self, tg_id: str) -> dict | None:
+        r = self.db.execute("SELECT * FROM users WHERE tg_id=? AND tg_id<>'' AND active=1", (str(tg_id),)).fetchone()
+        return _user_public(dict(r)) if r else None
+
+    def save_user(self, data: dict, uid: int | None = None) -> int:
+        """Yangi foydalanuvchi (uid=None) yoki mavjudini yangilash. Parol bo'sh bo'lsa — o'zgarmaydi."""
+        username = (data.get("username") or "").strip()
+        if uid is None and not re.fullmatch(r"[A-Za-z0-9._-]{3,40}", username):
+            raise ValueError("Login 3–40 ta lotin harfi, raqam yoki . _ - bo'lsin")
+        role = data.get("role", "user")
+        if role not in ROLES:
+            raise ValueError("Noto'g'ri rol")
+        pw = data.get("password") or ""
+        if (uid is None or pw) and len(pw) < 8:
+            raise ValueError("Parol kamida 8 belgidan iborat bo'lsin")
+        fields = {
+            "full_name": (data.get("full_name") or "").strip()[:100],
+            "role": role,
+            "can_view_all": 1 if (role == "admin" or data.get("can_view_all")) else 0,
+            "can_send_soliq": 1 if (role == "admin" or data.get("can_send_soliq")) else 0,
+            "tg_id": re.sub(r"\D", "", str(data.get("tg_id") or "")),
+            "active": 1 if data.get("active", True) else 0,
+        }
+        if pw:
+            fields["pw_hash"] = hash_password(pw)
+        with self._lock:
+            if uid is None:
+                try:
+                    cur = self.db.execute(
+                        "INSERT INTO users(username, created_at, "
+                        + ", ".join(fields)
+                        + ") VALUES (?,?,"
+                        + ",".join("?" * len(fields))
+                        + ")",
+                        (username, _now(), *fields.values()),
+                    )
+                except sqlite3.IntegrityError:
+                    raise ValueError("Bunday login bor") from None
+                uid = cur.lastrowid
+            else:
+                self.db.execute("UPDATE users SET " + ", ".join(f"{k}=?" for k in fields) + " WHERE id=?", (*fields.values(), uid))
+                if not fields["active"] or pw:
+                    self.db.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+            self.db.commit()
+        return uid
+
+    def admins_count(self) -> int:
+        return self.db.execute("SELECT count(*) FROM users WHERE role='admin' AND active=1").fetchone()[0]
+
+    def check_login(self, username: str, password: str) -> dict | None:
+        r = self.db.execute("SELECT * FROM users WHERE username=? AND active=1", (username.strip(),)).fetchone()
+        if not r or not verify_password(password, r["pw_hash"]):
+            return None
+        return _user_public(dict(r))
+
+    def new_session(self, uid: int) -> str:
+        token = secrets.token_urlsafe(32)
+        exp = (datetime.now() + timedelta(days=SESSION_DAYS)).isoformat(timespec="seconds")
+        with self._lock:
+            self.db.execute("DELETE FROM sessions WHERE expires<?", (_now(),))
+            self.db.execute("INSERT INTO sessions(token_hash, user_id, expires) VALUES (?,?,?)", (_sha(token), uid, exp))
+            self.db.commit()
+        return token
+
+    def session_user(self, token: str) -> dict | None:
+        if not token:
+            return None
+        r = self.db.execute(
+            "SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>? AND u.active=1",
+            (_sha(token), _now()),
+        ).fetchone()
+        return _user_public(dict(r)) if r else None
+
+    def end_session(self, token: str):
+        with self._lock:
+            self.db.execute("DELETE FROM sessions WHERE token_hash=?", (_sha(token),))
+            self.db.commit()
+
+    # ---- kompyuter agenti tokeni (my.soliq.uz) ----
+    def new_agent_token(self) -> str:
+        token = "agt_" + secrets.token_urlsafe(32)
+        self.save_settings({"agent_token_hash": _sha(token)})
+        return token
+
+    def check_agent_token(self, token: str) -> bool:
+        h = self.settings().get("agent_token_hash") or ""
+        return bool(token and h and hmac.compare_digest(h, _sha(token)))
+
+    # ---- my.soliq.uz navbati ----
+    def enqueue(self, receipt_id: int, kind: str, by: int | None) -> int:
+        with self._lock:
+            ex = self.db.execute(
+                "SELECT id FROM jobs WHERE receipt_id=? AND kind=? AND status IN ('queued','running')", (receipt_id, kind)
+            ).fetchone()
+            if ex:
+                return ex["id"]
+            cur = self.db.execute(
+                "INSERT INTO jobs(receipt_id, kind, created_by, created_at, updated_at) VALUES (?,?,?,?,?)",
+                (receipt_id, kind, by, _now(), _now()),
+            )
+            self.db.commit()
+            return cur.lastrowid
+
+    def claim_job(self) -> dict | None:
+        """Agent uchun navbatdagi ish. 10 daqiqadan beri «running» bo'lib qolganlari qayta beriladi."""
+        stale = (datetime.now() - timedelta(minutes=10)).isoformat(timespec="seconds")
+        with self._lock:
+            r = self.db.execute(
+                "SELECT * FROM jobs WHERE status='queued' OR (status='running' AND updated_at<?) ORDER BY id LIMIT 1", (stale,)
+            ).fetchone()
+            if not r:
+                return None
+            self.db.execute("UPDATE jobs SET status='running', updated_at=? WHERE id=?", (_now(), r["id"]))
+            self.db.commit()
+            return dict(r)
+
+    def finish_job(self, job_id: int, ok: bool, message: str):
+        with self._lock:
+            self.db.execute(
+                "UPDATE jobs SET status=?, message=?, updated_at=? WHERE id=?", ("done" if ok else "error", message[:500], _now(), job_id)
+            )
+            self.db.commit()
+
+    def get_job(self, job_id: int) -> dict | None:
+        r = self.db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        return dict(r) if r else None
+
+    def jobs_since(self, after_id: int = 0, limit: int = 200) -> list[dict]:
+        return [dict(r) for r in self.db.execute("SELECT * FROM jobs WHERE id>? ORDER BY id LIMIT ?", (after_id, limit))]
+
+    def queue_size(self) -> int:
+        return self.db.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]
+
+    # ---- kompyuterdan serverga ko'chirish ----
+    def export_all(self) -> dict:
+        return {
+            "receipts": [dict(r) for r in self.db.execute("SELECT * FROM receipts ORDER BY id")],
+            "slips": [dict(r) for r in self.db.execute("SELECT * FROM slips ORDER BY id")],
+        }
+
+    def import_all(self, data: dict, by: tuple[int | None, str]) -> dict:
+        """Takrorlarsiz qo'shadi (kalit — terminal:raqam:fiskal belgi). Mavjud chekka faqat bo'sh RRN/holat to'ldiriladi."""
+        cols = ("key", "url", "status", "error", "raw", "dt", "seller", "stir", "number", "total", "vat", "overrides", "note",
+                "exported_1c", "rrn", "soliq_sent", "soliq_status", "soliq_date", "created_at")  # fmt: skip
+        added = updated = 0
+        idmap: dict[int, int] = {}
+        with self._lock:
+            for r in data.get("receipts", []):
+                if not r.get("key") or r.get("status") not in ("ok", "pending"):
+                    continue
+                ex = self.db.execute("SELECT id, rrn, soliq_status, status FROM receipts WHERE key=?", (r["key"],)).fetchone()
+                if ex:
+                    idmap[r.get("id")] = ex["id"]
+                    sets, args = [], []
+                    if not ex["rrn"] and r.get("rrn"):
+                        sets.append("rrn=?")
+                        args.append(r["rrn"])
+                    if not ex["soliq_status"] and r.get("soliq_status"):
+                        sets += ["soliq_status=?", "soliq_date=?", "soliq_sent=?"]
+                        args += [r["soliq_status"], r.get("soliq_date", ""), r.get("soliq_sent", "")]
+                    if ex["status"] == "pending" and r["status"] == "ok":
+                        sets += ["status='ok'", "error=''", "raw=?", "dt=?", "seller=?", "stir=?", "number=?", "total=?", "vat=?"]
+                        args += [r.get(k) for k in ("raw", "dt", "seller", "stir", "number", "total", "vat")]
+                    if sets:
+                        self.db.execute(f"UPDATE receipts SET {', '.join(sets)} WHERE id=?", (*args, ex["id"]))
+                        updated += 1
+                    continue
+                vals = [r.get(c) if r.get(c) is not None else ("" if c not in ("total", "vat") else 0) for c in cols]
+                vals[cols.index("overrides")] = r.get("overrides") or "{}"
+                cur = self.db.execute(
+                    f"INSERT INTO receipts({', '.join(cols)}, created_by, created_by_name) VALUES ({','.join('?' * len(cols))},?,?)",
+                    (*vals, *by),
+                )
+                idmap[r.get("id")] = cur.lastrowid
+                added += 1
+            for sl in data.get("slips", []):
+                if not sl.get("rrn"):
+                    continue
+                self.db.execute(
+                    "INSERT OR IGNORE INTO slips(rrn, amount, dt, receipt_id, created_at) VALUES (?,?,?,?,?)",
+                    (sl["rrn"], sl.get("amount"), sl.get("dt"), idmap.get(sl.get("receipt_id")), sl.get("created_at") or _now()),
+                )
+            self.db.commit()
+        return {"added": added, "updated": updated}
+
+    def backup(self, dest: Path) -> Path:
+        """Ishlab turgan bazaning izchil nusxasi (SQLite backup API)."""
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        out = sqlite3.connect(str(dest))
+        with self._lock:
+            self.db.backup(out)
+        out.close()
+        return dest
+
+
+def hash_password(pw: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 240_000)
+    return f"pbkdf2_sha256$240000${salt}${dk.hex()}"
+
+
+def verify_password(pw: str, stored: str) -> bool:
+    try:
+        _algo, it, salt, h = stored.split("$")
+        dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), int(it))
+        return hmac.compare_digest(dk.hex(), h)
+    except Exception:
+        return False
+
+
+def _sha(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _user_public(u: dict) -> dict:
+    u.pop("pw_hash", None)
+    for k in ("can_view_all", "can_send_soliq", "active"):
+        u[k] = bool(u.get(k))
+    return u
 
 
 def _now() -> str:

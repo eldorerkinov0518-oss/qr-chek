@@ -41,3 +41,26 @@ def test_fill_search_rrn_submit_verify(tmp_path):
             await k.close()
 
     run(go())
+
+
+def test_agent_ops_on_mock_page(tmp_path):
+    from core.agent import run_op
+
+    async def go():
+        k = Kabinet(tmp_path / "prof", url=MOCK, headless=True)
+        try:
+            await k.open()
+            await k.page.evaluate("localStorage.clear()")
+            p = {"terminal": "LG000000000001", "number": "12345", "sign": "100000000001", "rrn": "", "total": "300000", "vat": "16981.13"}
+            r = await run_op(k, "send", p)
+            assert not r["ok"] and "RRN" in r["message"]  # RRN siz avtomatik yuborilmaydi
+            r = await run_op(k, "fill", p)
+            assert r["ok"] and "RRN yo'q" in r["message"]
+            r = await run_op(k, "send", {**p, "rrn": "000000000777"})
+            assert r["ok"] and r["status"]["status"] == "registered", r
+            r = await run_op(k, "refresh", p)
+            assert r["ok"] and r["status"]["date"] == "2026-12-16"
+        finally:
+            await k.close()
+
+    run(go())

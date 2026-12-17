@@ -19,6 +19,23 @@ jobs:
       - run: ruff check . && ruff format --check .
       - run: python -m pytest -q
 
+  server-image:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Server obrazini yig'ish
+        run: docker build -f deploy/Dockerfile -t qrchek-server .
+      - name: Ishga tushib, login ishlashini tekshirish
+        run: |
+          docker run -d --name chek -p 8765:8765 -e QRCHEK_ADMIN_PASSWORD=ci-parol-12345 -e QRCHEK_NO_BOT=1 qrchek-server
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/health && break; sleep 2; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/api/receipts)" = 401
+          curl -fsS -c jar -H 'Content-Type: application/json' -d '{"username":"admin","password":"ci-parol-12345"}' http://127.0.0.1:8765/api/login
+          curl -fsS -b jar http://127.0.0.1:8765/api/receipts
+          docker exec chek python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); b=p.chromium.launch(); print('chromium ok'); b.close(); p.stop()"
+          docker logs chek | tail -20
+
   windows:
     needs: test
     runs-on: windows-latest

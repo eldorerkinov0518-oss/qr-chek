@@ -34,6 +34,7 @@ class FakeFetcher:
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("QRCHEK_DATA", str(tmp_path))
     monkeypatch.setenv("QRCHEK_NO_BOT", "1")
+    monkeypatch.setenv("QRCHEK_NO_AGENT", "1")
     from fastapi.testclient import TestClient
 
     from app.main import app
@@ -41,3 +42,27 @@ def client(tmp_path, monkeypatch):
     app.state.fetcher = FakeFetcher()
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    """Server rejimi (QRCHEK_MODE=server): app.main qayta yuklanadi."""
+    import importlib
+
+    monkeypatch.setenv("QRCHEK_DATA", str(tmp_path))
+    monkeypatch.setenv("QRCHEK_NO_BOT", "1")
+    monkeypatch.setenv("QRCHEK_MODE", "server")
+    monkeypatch.setenv("QRCHEK_ADMIN_PASSWORD", "admin-parol-123")
+    import app.main
+    import app.server
+
+    m = importlib.reload(app.main)
+    importlib.reload(app.server)
+    m = importlib.reload(app.main)
+    m.app.state.fetcher = FakeFetcher()
+    from fastapi.testclient import TestClient
+
+    with TestClient(m.app) as c:
+        yield c, m
+    monkeypatch.setenv("QRCHEK_MODE", "desktop")
+    importlib.reload(app.main)

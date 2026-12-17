@@ -1,6 +1,8 @@
 """Windows dasturi: ichki serverni ishga tushirib, Edge «ilova» oynasida ochadi.
 
-  QRchek.exe              — oynani ochadi (server ishlamayotgan bo'lsa, ishga tushiradi)
+  QRchek.exe              — oynani ochadi (server ishlamayotgan bo'lsa, ishga tushiradi);
+                            umumiy serverga ulangan bo'lsa — server saytini ochadi
+  QRchek.exe --local      — har doim shu kompyuterdagi dasturni (sozlamalar, serverga ulash) ochadi
   QRchek.exe --background — faqat server va Telegram bot (Windows bilan birga ishga tushganda)
 
 Oyna yopilsa ham server orqa fonda ishlayveradi — Telegram botdan cheklar kelib turadi.
@@ -51,12 +53,25 @@ def edge_path() -> str | None:
     return None
 
 
-def open_window():
+def target_url() -> str:
+    """Server ulangan bo'lsa — server sayti (umumiy baza), aks holda shu kompyuterdagi dastur."""
+    try:
+        with urllib.request.urlopen(LOCAL + "/api/settings", timeout=3) as r:
+            url = (json.load(r).get("server_url") or "").rstrip("/")
+            if url.startswith(("https://", "http://")):
+                return url + "/"
+    except Exception:
+        pass
+    return LOCAL + "/"
+
+
+def open_window(url: str | None = None):
+    url = url or target_url()
     edge = edge_path()
     if edge:
-        subprocess.Popen([edge, f"--app={LOCAL}/", "--window-size=1400,900"], close_fds=True)
+        subprocess.Popen([edge, f"--app={url}", "--window-size=1400,900"], close_fds=True)
     else:
-        webbrowser.open(LOCAL + "/")
+        webbrowser.open(url)
 
 
 def serve():
@@ -72,16 +87,17 @@ def serve():
 
 def main():
     background = "--background" in sys.argv
+    local_only = "--local" in sys.argv
     if running():
         if not background:
-            open_window()
+            open_window(LOCAL + "/" if local_only else None)
         return
     if not background:
 
         def opener():
             for _ in range(60):
                 if running():
-                    open_window()
+                    open_window(LOCAL + "/" if local_only else None)
                     return
                 time.sleep(0.5)
 

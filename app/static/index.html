@@ -19,10 +19,11 @@
       <a href="#hisobot" data-view="hisobot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-i18n="navReport"></span></a>
       <a href="#sozlamalar" data-view="sozlamalar"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span data-i18n="navSettings"></span></a>
     </nav>
+    <div class="userbox" id="userBox" hidden><div><div class="u-name" id="uName"></div><div class="u-role" id="uRole"></div></div><button type="button" class="linkbtn light" id="btnLogout" data-i18n="logout"></button></div>
     <div class="lang" role="group" aria-label="Til / Язык">
       <button type="button" data-lang="uz">Oʻzbekcha</button><button type="button" data-lang="ru">Русский</button>
     </div>
-    <div class="side-foot"><span class="dot"></span><span data-i18n="via"></span></div>
+    <div class="side-foot"><span class="dot" id="agentDot"></span><span id="agentState"></span></div>
   </aside>
 
   <main class="main">
@@ -98,9 +99,11 @@
         </div>
         <h2 data-i18n="setUnits"></h2>
         <label class="check"><input type="checkbox" name="fuel_liter"> <span data-i18n="setFuel"></span></label>
+        <div class="desk-only stack">
         <h2 data-i18n="set1c"></h2>
         <label class="check"><input type="checkbox" name="auto_export"> <span data-i18n="setAuto"></span></label>
         <label><span data-i18n="setDir"></span><input name="export_dir" placeholder="C:\Users\...\Desktop\Поступление"></label>
+        </div>
         <h2 data-i18n="setBot"></h2>
         <p class="muted small" style="margin:0" data-i18n="setBotP"></p>
         <label><span data-i18n="setToken"></span><input name="tg_token" autocomplete="off"></label>
@@ -109,12 +112,54 @@
           <div><div class="small b" style="margin-bottom:6px" data-i18n="setAllowed"></div><ul class="plain" id="tgUsers"></ul></div>
           <div><div class="small b" style="margin-bottom:6px" data-i18n="setRequests"></div><ul class="plain" id="tgReq"></ul></div>
         </div>
+        <div class="desk-only stack">
         <h2 data-i18n="setLan"></h2>
         <label class="check"><input type="checkbox" name="lan_enabled"> <span data-i18n="setLanOn"></span></label>
         <label><span data-i18n="setPin"></span><input name="lan_pin" inputmode="numeric" autocomplete="off" placeholder="4827"></label>
         <div class="small muted"><span data-i18n="setLanOpen"></span> <span id="lanUrls"></span></div>
+        </div>
         <div><button class="btn primary" type="submit" data-i18n="save"></button></div>
       </form>
+
+      <section class="card form desk-only" id="serverCard">
+        <h2 data-i18n="setServer"></h2>
+        <p class="muted small" style="margin:0" data-i18n="setServerP"></p>
+        <div class="small"><b data-i18n="setStatus"></b> <span id="srvState">—</span></div>
+        <div class="grid2">
+          <label><span data-i18n="srvUrl"></span><input id="srvUrl" placeholder="https://chek.95-182-118-199.sslip.io"></label>
+          <label><span data-i18n="srvToken"></span><input id="srvToken" autocomplete="off" placeholder="agt_…"></label>
+        </div>
+        <div class="row-btns"><button class="btn primary" type="button" id="srvConnect" data-i18n="srvConnect"></button><button class="btn" type="button" id="srvMigrate" data-i18n="srvMigrate"></button><a class="btn" id="srvOpen" target="_blank" rel="noopener" data-i18n="srvOpen"></a><button class="btn danger" type="button" id="srvDisconnect" data-i18n="srvDisconnect"></button></div>
+      </section>
+
+      <section class="card form srv-only" id="usersCard">
+        <h2 data-i18n="setUsers"></h2>
+        <div class="scroll-x"><table class="t"><thead><tr><th scope="col" style="width:26%" data-i18n="uName"></th><th scope="col" style="width:16%" data-i18n="uLogin"></th><th scope="col" style="width:16%" data-i18n="uRole"></th><th scope="col" style="width:28%" data-i18n="thStatus"></th><th scope="col" style="width:14%"><br></th></tr></thead><tbody id="usersRows"></tbody></table></div>
+        <form id="userForm" class="stack">
+          <h3 id="userFormH" data-i18n="uAdd"></h3>
+          <input type="hidden" name="id">
+          <div class="grid2">
+            <label><span data-i18n="uName"></span><input name="full_name" required></label>
+            <label><span data-i18n="uLogin"></span><input name="username" required autocomplete="off" pattern="[A-Za-z0-9._\-]{3,40}"></label>
+            <label><span id="uPassLabel" data-i18n="uPass"></span><input name="password" type="password" autocomplete="new-password"></label>
+            <label><span data-i18n="uTg"></span><input name="tg_id" inputmode="numeric"></label>
+            <label><span data-i18n="uRole"></span><select name="role"><option value="user" data-i18n="uUser"></option><option value="admin" data-i18n="uAdmin"></option></select></label>
+          </div>
+          <label class="check"><input type="checkbox" name="can_view_all"> <span data-i18n="uViewAll"></span></label>
+          <label class="check"><input type="checkbox" name="can_send_soliq"> <span data-i18n="uSend"></span></label>
+          <label class="check"><input type="checkbox" name="active" checked> <span data-i18n="uActive"></span></label>
+          <div class="form-err" id="userErr"></div>
+          <div class="row-btns"><button class="btn primary" type="submit" data-i18n="uSave"></button><button class="btn" type="reset" data-i18n="bCancel"></button></div>
+        </form>
+      </section>
+
+      <section class="card form srv-only" id="agentCard">
+        <h2 data-i18n="setAgent"></h2>
+        <p class="muted small" style="margin:0" data-i18n="setAgentP"></p>
+        <div class="small"><b data-i18n="setStatus"></b> <span id="agentCardState">—</span></div>
+        <div><button class="btn" type="button" id="agentNew" data-i18n="agentNew"></button></div>
+        <div id="agentTokenBox" class="note-box ok" hidden><div class="t2" data-i18n="agentTokenShow"></div><code id="agentToken" class="token"></code></div>
+      </section>
     </section>
   </main>
 </div>
@@ -141,6 +186,18 @@
     </div>
     <div class="form-err" id="manErr"></div>
     <div class="dlg-f"><button class="btn" type="button" id="manCancel" data-i18n="bCancel"></button><button class="btn primary" type="submit" data-i18n="manGo"></button></div>
+  </form>
+</div>
+
+<div class="modal login" id="loginModal" hidden>
+  <form class="dialog narrow" id="loginForm">
+    <div class="brand dark"><div class="logo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h3v-3"/></svg></div><div class="brand-name" data-i18n="appName"></div></div>
+    <h2 data-i18n="loginH"></h2>
+    <label><span data-i18n="loginUser"></span><input name="username" autocomplete="username" required></label>
+    <label><span data-i18n="loginPass"></span><input name="password" type="password" autocomplete="current-password" required></label>
+    <div class="form-err" id="loginErr"></div>
+    <button class="btn primary tall" type="submit" data-i18n="loginGo"></button>
+    <div class="lang light" role="group" aria-label="Til / Язык"><button type="button" data-lang="uz">Oʻzbekcha</button><button type="button" data-lang="ru">Русский</button></div>
   </form>
 </div>
 

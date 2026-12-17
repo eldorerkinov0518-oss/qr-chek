@@ -9,6 +9,7 @@ import io
 import os
 import zipfile
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from urllib.parse import quote
 
@@ -22,8 +23,48 @@ from core.fetcher import FetchError, SoliqFetcher
 from core.receipt import QRData, Receipt, manual_qr, parse_qr, r2
 from core.store import Duplicate, Store
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 STATIC = Path(__file__).with_name("static")
+
+# desktop — Windows dasturi (bitta foydalanuvchi, my.soliq.uz shu kompyuterda);
+# server — Bayan ERP serveridagi umumiy baza (login, xodimlar, my.soliq.uz — kompyuter agenti orqali).
+MODE = os.environ.get("QRCHEK_MODE", "desktop")
+SERVER = MODE == "server"
+LOCAL_ADMIN = {"id": None, "username": "", "full_name": "", "role": "admin", "can_view_all": True, "can_send_soliq": True}
+CURRENT_USER: ContextVar[dict] = ContextVar("current_user", default=LOCAL_ADMIN)
+SESSION_COOKIE = "qrchek_session"
+PUBLIC_PATHS = ("/health", "/api/login", "/api/logout", "/api/me", "/api/agent/")
+
+
+def me() -> dict:
+    return CURRENT_USER.get()
+
+
+def by_me() -> tuple[int | None, str]:
+    u = me()
+    return (u["id"], u.get("full_name") or u.get("username") or "")
+
+
+def owner_filter() -> int | None:
+    """Barcha cheklarni ko'rish huquqi bo'lmasa — faqat o'zi kiritganlari."""
+    u = me()
+    return None if u.get("can_view_all") else u["id"]
+
+
+def check_access(row: dict | None) -> dict:
+    if not row or (owner_filter() is not None and row.get("created_by") != me()["id"]):
+        raise HTTPException(404, {"message": "Chek topilmadi"})
+    return row
+
+
+def require_admin():
+    if me().get("role") != "admin":
+        raise HTTPException(403, {"message": "Bu amal faqat administrator uchun"})
+
+
+def require_soliq():
+    if not me().get("can_send_soliq"):
+        raise HTTPException(403, {"message": "my.soliq.uz ga yuborishga ruxsatingiz yo'q"})
 
 
 def data_dir() -> Path:
@@ -38,7 +79,6 @@ store: Store
 fetcher: SoliqFetcher
 kabinet = None  # my.soliq.uz oynasi (Windows)
 bot = None  # Telegram bot
-JOB: dict = {"running": False, "done": 0, "total": 0, "results": []}
 
 
 @asynccontextmanager
@@ -50,10 +90,22 @@ async def lifespan(app: FastAPI):
     store = Store(data_dir() / "cheklar.db")
     fetcher = app.state.fetcher if hasattr(app.state, "fetcher") else SoliqFetcher()
     kabinet = Kabinet(data_dir() / "soliq-profil")
-    bot = Bot(store.settings, store.save_settings, bot_text, bot_image)
+    bot = Bot(store.settings, store.save_settings, bot_text, bot_image, resolve_user=store.user_by_tg if SERVER else None)
+    tasks = []
+    if SERVER:
+        from app.server import bootstrap_admin, nightly_backup
+
+        bootstrap_admin()
+        tasks.append(asyncio.create_task(nightly_backup()))
+    elif not os.environ.get("QRCHEK_NO_AGENT"):
+        from core.agent import agent_loop
+
+        tasks.append(asyncio.create_task(agent_loop(store, kabinet)))
     if not os.environ.get("QRCHEK_NO_BOT"):
         bot.start()
     yield
+    for t in tasks:
+        t.cancel()
     await bot.stop()
     await kabinet.close()
     await fetcher.close()
@@ -64,8 +116,20 @@ app = FastAPI(title="QR chek o'quvchi", version=VERSION, lifespan=lifespan)
 
 @app.middleware("http")
 async def password_gate(request: Request, call_next):
-    """Tarmoqdan (telefondan) kirish faqat sozlamada yoqilgan bo'lsa va PIN bilan.
-    Kompyuterning o'zidan (127.0.0.1) kirish har doim ochiq. Serverda QRCHEK_PASSWORD."""
+    """Desktop: tarmoqdan (telefondan) kirish faqat sozlamada yoqilgan bo'lsa va PIN bilan; kompyuterning o'zidan ochiq.
+    Server: /api va /export faqat login qilgan foydalanuvchi uchun (sessiya cookie)."""
+    path = request.url.path
+    if SERVER:
+        if (path.startswith("/api/") or path.startswith("/export/")) and not path.startswith(PUBLIC_PATHS):
+            user = store.session_user(request.cookies.get(SESSION_COOKIE, ""))
+            if not user:
+                return JSONResponse({"message": "Tizimga kiring", "login": True}, status_code=401)
+            tok = CURRENT_USER.set(user)
+            try:
+                return await call_next(request)
+            finally:
+                CURRENT_USER.reset(tok)
+        return await call_next(request)
     client = request.client.host if request.client else ""
     local = client in ("127.0.0.1", "::1", "testclient", "localhost")
     pw = os.environ.get("QRCHEK_PASSWORD")
@@ -140,6 +204,8 @@ def row_json(row: dict, detail: bool = False) -> dict:
             "soliq_sent",
             "soliq_status",
             "soliq_date",
+            "created_by",
+            "created_by_name",
         )
     }
     out["net"] = round(row["total"] - row["vat"], 2)
@@ -174,11 +240,11 @@ async def ingest(qr: QRData) -> dict:
     except FetchError as e:
         msg = str(e)
         if "shakllanmagan" in msg:
-            rid = ex["id"] if ex else store.add_pending(qr, msg)
+            rid = ex["id"] if ex else store.add_pending(qr, msg, by_me())
             return {"ok": False, "pending": True, "message": msg, "row": row_json(store.get_row(rid))}
         raise HTTPException(502, {"message": msg})
     try:
-        rid = store.save_ok(qr, rc, raw)
+        rid = store.save_ok(qr, rc, raw, by_me())
     except Duplicate as d:
         raise HTTPException(409, {"message": "Bu chek avval kiritilgan", "id": d.row["id"]})
     store.match_open_slips()
@@ -190,7 +256,7 @@ def auto_export(rid: int):
     """Sozlamada yoqilgan bo'lsa, 1C uchun Didox faylini papkaga o'zi yozadi."""
     st = store.settings()
     folder = (st.get("export_dir") or "").strip()
-    if not (st.get("auto_export") and folder):
+    if SERVER or not (st.get("auto_export") and folder):
         return
     row = store.get_row(rid)
     rc = store.receipt(row)
@@ -348,17 +414,32 @@ def short(res: dict) -> str:
     return "❌ " + res.get("message", "Xato")
 
 
-async def bot_text(url: str) -> list[str]:
+def _bot_user(sender: dict) -> dict:
+    """Botga yozgan odam: serverda — unga biriktirilgan foydalanuvchi, aks holda Telegram ismi bilan."""
+    u = sender.get("user")
+    if u:
+        return u
+    return {**LOCAL_ADMIN, "full_name": "Telegram: " + (sender.get("name") or sender.get("id") or "")}
+
+
+async def bot_text(url: str, sender: dict | None = None) -> list[str]:
+    tok = CURRENT_USER.set(_bot_user(sender or {}))
     try:
         return [short(await ingest(parse_qr(url)))]
     except ValueError as e:
         return ["❌ " + str(e)]
     except HTTPException as e:
         return ["❌ " + _detail(e).get("message", "Xato")]
+    finally:
+        CURRENT_USER.reset(tok)
 
 
-async def bot_image(data: bytes, name: str) -> list[str]:
-    return [short(r) for r in await process_image(data, name)]
+async def bot_image(data: bytes, name: str, sender: dict | None = None) -> list[str]:
+    tok = CURRENT_USER.set(_bot_user(sender or {}))
+    try:
+        return [short(r) for r in await process_image(data, name)]
+    finally:
+        CURRENT_USER.reset(tok)
 
 
 def _detail(e: HTTPException) -> dict:
@@ -375,7 +456,7 @@ async def image(files: list[UploadFile] = File(...)):
 
 @app.get("/api/receipts")
 def receipts(month: str | None = None):
-    rows = store.list_rows(month)
+    rows = store.list_rows(month, owner_filter())
     items = [row_json(r) for r in rows]
     ok = [r for r in items if r["status"] == "ok"]
     return {
@@ -388,23 +469,18 @@ def receipts(month: str | None = None):
             "net": round(sum(r["net"] for r in ok), 2),
             "warnings": sum(1 for r in ok if r["warnings"]),
         },
-        "months": store.months(),
+        "months": store.months(owner_filter()),
     }
 
 
 @app.get("/api/receipts/{rid}")
 def receipt(rid: int):
-    row = store.get_row(rid)
-    if not row:
-        raise HTTPException(404, {"message": "Chek topilmadi"})
-    return row_json(row, detail=True)
+    return row_json(check_access(store.get_row(rid)), detail=True)
 
 
 @app.post("/api/receipts/{rid}/retry")
 async def retry(rid: int):
-    row = store.get_row(rid)
-    if not row:
-        raise HTTPException(404, {"message": "Chek topilmadi"})
+    row = check_access(store.get_row(rid))
     if row["status"] == "ok":
         return {"ok": True, "row": row_json(row, detail=True)}
     qr = parse_qr(row["url"])
@@ -418,6 +494,7 @@ async def retry(rid: int):
 
 @app.post("/api/receipts/{rid}/unit")
 def set_unit(rid: int, body: UnitIn):
+    check_access(store.get_row(rid))
     try:
         store.set_override(rid, body.item, body.unit.strip())
     except KeyError:
@@ -427,12 +504,14 @@ def set_unit(rid: int, body: UnitIn):
 
 @app.post("/api/receipts/{rid}/note")
 def set_note(rid: int, body: NoteIn):
+    check_access(store.get_row(rid))
     store.set_note(rid, body.note)
     return {"ok": True}
 
 
 @app.post("/api/receipts/{rid}/rrn")
 def set_rrn(rid: int, body: RrnIn):
+    check_access(store.get_row(rid))
     try:
         store.set_rrn(rid, body.rrn)
     except ValueError as e:
@@ -442,11 +521,14 @@ def set_rrn(rid: int, body: RrnIn):
 
 @app.delete("/api/receipts/{rid}")
 def delete(rid: int):
+    row = check_access(store.get_row(rid))
+    if me().get("role") != "admin" and (row.get("created_by") != me()["id"] or row.get("soliq_status")):
+        raise HTTPException(403, {"message": "Bu chekni faqat administrator o'chira oladi"})
     store.delete(rid)
     return {"ok": True}
 
 
-SECRET_KEYS = ("tg_token",)
+SECRET_KEYS = ("tg_token", "server_agent_token", "agent_token_hash")
 
 
 def public_settings() -> dict:
@@ -456,7 +538,15 @@ def public_settings() -> dict:
         st[k] = ""
     st["bot_status"] = bot.status if bot else ""
     st["bot_name"] = bot.bot_name if bot else ""
-    st["lan_urls"] = lan_urls()
+    st["lan_urls"] = [] if SERVER else lan_urls()
+    st["mode"] = MODE
+    st["me"] = me()
+    if SERVER and me().get("role") != "admin":  # xodimga faqat kerakli qismi
+        st = {k: st[k] for k in ("mode", "me", "fuel_liter")} | {"company": {"name": st["company"].get("name", "")}}
+    if not SERVER:
+        from core.agent import AGENT
+
+        st["agent"] = dict(AGENT)
     return st
 
 
@@ -480,6 +570,9 @@ def get_settings():
 
 @app.put("/api/settings")
 async def put_settings(body: dict):
+    require_admin()
+    for k in ("agent_token_hash", "server_url", "server_agent_token"):
+        body.pop(k, None)  # bular alohida yo'l bilan o'rnatiladi
     body = {k: v for k, v in body.items() if not (k in SECRET_KEYS and not v)}  # bo'sh token eskisini o'chirmasin
     token_changed = "tg_token" in body
     if body.get("tg_token") == "-":
@@ -492,6 +585,7 @@ async def put_settings(body: dict):
 
 @app.post("/api/bot/restart")
 async def bot_restart():
+    require_admin()
     bot.start()
     await asyncio.sleep(1.5)
     return public_settings()
@@ -517,164 +611,97 @@ def _eligible(row: dict, rc: Receipt | None) -> str:
     return ""
 
 
-@app.get("/api/kabinet/state")
-async def kabinet_state():
-    return {"state": await kabinet.state(), "job": JOB}
-
-
-@app.post("/api/kabinet/open")
-async def kabinet_open():
-    from core.kabinet import KabinetError
-
-    try:
-        return {"state": await kabinet.open()}
-    except KabinetError as e:
-        raise HTTPException(502, {"message": str(e)})
-
-
-@app.post("/api/kabinet/fill/{rid}")
-async def kabinet_fill(rid: int):
-    """Bitta chek: formani to'ldiradi, «Юбориш» ni foydalanuvchi o'zi bosadi."""
-    from core.kabinet import KabinetError
-
-    row = store.get_row(rid)
-    if not row:
-        raise HTTPException(404, {"message": "Chek topilmadi"})
-    rc = store.receipt(row)
-    why = _eligible(row, rc)
-    if why:
-        _bad(why)
-    async with kabinet.lock:
-        try:
-            await kabinet.open()
-            st = await kabinet.read_status(rc.sign)
-            if st and st["status"] == "registered":
-                store.mark_soliq_sent(rid, st["status"], st["date"])
-                return {
-                    "ok": True,
-                    "already": True,
-                    "message": "Bu chek my.soliq.uz da allaqachon ro'yxatga olingan",
-                    "row": row_json(store.get_row(rid), True),
-                }
-            res = await kabinet.fill(rc.terminal, rc.number, rc.sign, row["rrn"], rc.total, rc.vat_total)
-        except KabinetError as e:
-            raise HTTPException(502, {"message": str(e)})
-    msg = "Forma to'ldirildi. Ochilgan oynada tekshirib «Юбориш» ni bosing, keyin «Yuborildimi?» ni bosing."
-    if not res.rrn_filled:
-        msg = "Forma to'ldirildi, lekin RRN yo'q — oynada RRN ni yozing yoki bank cheki rasmini yuklang. " + msg
-    return {"ok": True, "message": msg, "fill": res.as_dict()}
-
-
-@app.post("/api/kabinet/verify/{rid}")
-async def kabinet_verify(rid: int):
-    from core.kabinet import KabinetError
-
-    row = store.get_row(rid)
-    rc = store.receipt(row) if row else None
-    if not rc:
-        raise HTTPException(404, {"message": "Chek topilmadi"})
-    async with kabinet.lock:
-        try:
-            await kabinet.open()
-            st = await kabinet.read_status(rc.sign)
-        except KabinetError as e:
-            raise HTTPException(502, {"message": str(e)})
-    if st:
-        store.mark_soliq_sent(rid, st["status"], st["date"])
-    msg = (
-        {"registered": "Soliqda ro'yxatga olingan", "deleted": "Soliqda o'chirilgan"}[st["status"]]
-        if st
-        else "Hali ro'yxatda ko'rinmayapti"
-    )
-    return {"ok": bool(st and st["status"] == "registered"), "status": st, "message": msg, "row": row_json(store.get_row(rid), True)}
-
-
 class IdsIn(BaseModel):
     ids: list[int]
 
 
-@app.post("/api/kabinet/refresh")
-async def kabinet_refresh(body: IdsIn):
-    """Yuborilgan cheklarning holatini my.soliq.uz ro'yxatidan yangilaydi."""
+@app.get("/api/kabinet/state")
+async def kabinet_state():
+    if SERVER:
+        from app.server import agent_online
+
+        return {"server": True, "agent_online": agent_online(), "queue": store.queue_size()}
+    from core.agent import AGENT
+
+    return {"server": False, "state": await kabinet.state(), "queue": store.queue_size(), "agent": AGENT}
+
+
+@app.post("/api/kabinet/open")
+async def kabinet_open():
+    """Desktop: my.soliq.uz oynasini ochadi (ЭЦП bilan kirish uchun)."""
     from core.kabinet import KabinetError
 
+    if SERVER:
+        _bad("my.soliq.uz oynasi ЭЦП kaliti turgan kompyuterdagi dasturda ochiladi")
+    require_soliq()
+    try:
+        async with kabinet.lock:
+            return {"state": await kabinet.open()}
+    except KabinetError as e:
+        raise HTTPException(502, {"message": str(e)})
+
+
+def _enqueue(ids: list[int], kind: str) -> list[dict]:
+    """my.soliq.uz ishlarini navbatga qo'yadi. Har chek uchun: {id, job} yoki {id, ok, message}."""
+    require_soliq()
     out = []
-    async with kabinet.lock:
-        try:
-            await kabinet.open()
-            for rid in body.ids[:100]:
-                row = store.get_row(rid)
-                rc = store.receipt(row) if row else None
-                if not rc or not rc.sign:
-                    continue
-                st = await kabinet.read_status(rc.sign)
-                if st:
-                    store.mark_soliq_sent(rid, st["status"], st["date"])
-                out.append({"id": rid, "status": st["status"] if st else ""})
-        except KabinetError as e:
-            raise HTTPException(502, {"message": str(e)})
-    return {"results": out}
+    for rid in ids[:200]:
+        row = store.get_row(rid)
+        if not row or (owner_filter() is not None and row.get("created_by") != me()["id"]):
+            out.append({"id": rid, "ok": False, "message": "Chek topilmadi"})
+            continue
+        rc = store.receipt(row)
+        why = _eligible(row, rc) if kind != "refresh" else ("" if rc and rc.sign else "Fiskal belgi yo'q")
+        if why:
+            out.append({"id": rid, "seller": row["seller"], "ok": False, "message": why})
+        elif kind == "send" and row["soliq_status"] == "registered":
+            out.append({"id": rid, "seller": row["seller"], "ok": True, "message": "Avval yuborilgan"})
+        else:
+            out.append({"id": rid, "seller": row["seller"], "job": store.enqueue(rid, kind, me()["id"])})
+    return out
+
+
+@app.post("/api/kabinet/fill/{rid}")
+async def kabinet_fill(rid: int):
+    """Bitta chek: forma to'ldiriladi, «Юбориш» ni foydalanuvchi o'zi bosadi."""
+    return {"items": _enqueue([rid], "fill")}
+
+
+@app.post("/api/kabinet/verify/{rid}")
+async def kabinet_verify(rid: int):
+    return {"items": _enqueue([rid], "refresh")}
+
+
+@app.post("/api/kabinet/refresh")
+async def kabinet_refresh(body: IdsIn):
+    """Cheklarning holatini my.soliq.uz ro'yxatidan yangilash."""
+    return {"items": _enqueue(body.ids, "refresh")}
 
 
 @app.post("/api/kabinet/send")
 async def kabinet_send(body: SendIn):
-    """Ko'p chek: tasdiqdan keyin dastur har birini to'ldirib, o'zi yuboradi va tekshiradi."""
+    """Ko'p chek: tasdiqdan keyin har biri to'ldiriladi, solishtiriladi, yuboriladi va holati olinadi."""
     if not body.confirm:
         _bad("Yuborishni tasdiqlang")
-    if JOB["running"]:
-        _bad("Yuborish allaqachon ketyapti")
-    JOB.update(running=True, done=0, total=len(body.ids), results=[])
-    asyncio.create_task(_send_job(body.ids))
-    return JOB
+    return {"items": _enqueue(body.ids, "send")}
 
 
-async def _send_job(ids: list[int]):
-    from core.kabinet import KabinetError
-
-    try:
-        async with kabinet.lock:
-            await kabinet.open()
-            for rid in ids:
-                row = store.get_row(rid)
-                rc = store.receipt(row) if row else None
-                res = {"id": rid, "seller": row["seller"] if row else "", "ok": False, "message": ""}
-                try:
-                    why = _eligible(row, rc) if row else "Chek topilmadi"
-                    if why:
-                        res["message"] = why
-                    elif row["soliq_status"] == "registered":
-                        res.update(ok=True, message="Avval yuborilgan")
-                    elif not row["rrn"]:
-                        res["message"] = "RRN yo'q — bank cheki rasmini yuklang yoki RRN ni yozing"
-                    elif (st := await kabinet.read_status(rc.sign)) and st["status"] == "registered":
-                        store.mark_soliq_sent(rid, st["status"], st["date"])
-                        res.update(ok=True, message="Saytda allaqachon bor")
-                    else:
-                        f = await kabinet.fill(rc.terminal, rc.number, rc.sign, row["rrn"], rc.total, rc.vat_total)
-                        if f.mismatches:
-                            res["message"] = "Yuborilmadi: " + "; ".join(f.mismatches)
-                        else:
-                            _msg, st = await kabinet.submit(rc.sign)
-                            store.mark_soliq_sent(rid, st["status"], st["date"])
-                            res.update(ok=True, message="Yuborildi — soliqda ro'yxatga olindi")
-                except KabinetError as e:
-                    res["message"] = str(e)
-                    if "kirilmagan" in str(e):
-                        JOB["results"].append(res)
-                        break
-                JOB["results"].append(res)
-                JOB["done"] += 1
-    except KabinetError as e:
-        JOB["results"].append({"id": 0, "ok": False, "message": str(e)})
-    finally:
-        JOB["running"] = False
+@app.get("/api/jobs")
+def jobs(ids: str = ""):
+    out = []
+    for j in (int(x) for x in ids.split(",") if x.strip().isdigit()):
+        job = store.get_job(j)
+        if job and (me().get("can_view_all") or job["created_by"] == me()["id"]):
+            row = store.get_row(job["receipt_id"]) or {}
+            out.append({k: job[k] for k in ("id", "receipt_id", "kind", "status", "message")} | {"seller": row.get("seller", "")})
+    return {"jobs": out}
 
 
 @app.get("/api/report")
 def report(month: str):
     sellers: dict = {}
     goods: dict = {}
-    for r in store.list_rows(month):
+    for r in store.list_rows(month, owner_filter()):
         rc = store.receipt(r)
         if not rc:
             continue
@@ -711,10 +738,10 @@ def _attachment(name: str) -> dict:
 
 
 def _selected(month: str | None, ids: str | None) -> list[tuple[dict, Receipt]]:
-    rows = store.list_rows(month)
+    rows = store.list_rows(month, owner_filter())
     if ids:
         want = {int(x) for x in ids.split(",") if x.strip().isdigit()}
-        rows = [r for r in rows if r["id"] in want] if month else [store.get_row(i) for i in want if store.get_row(i)]
+        rows = [r for r in rows if r["id"] in want] if month else [r for r in store.list_rows(None, owner_filter()) if r["id"] in want]
     out = []
     for r in rows:
         rc = store.receipt(r)
@@ -770,5 +797,14 @@ async def http_err(request: Request, exc: HTTPException):
     detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
     return JSONResponse(detail, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
+
+if SERVER:
+    from app.server import router as server_router
+
+    app.include_router(server_router)
+else:
+    from app.desktop_api import router as desktop_router
+
+    app.include_router(desktop_router)
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

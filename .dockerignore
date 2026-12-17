@@ -1,0 +1,10 @@
+.git
+.github
+tests
+build
+dist
+work
+out
+design
+**/__pycache__
+*.db

@@ -130,3 +130,18 @@ code{background:#EEF1F5;padding:2px 6px;border-radius:6px;font-size:12px}
   .grid2{grid-template-columns:1fr}
   .btn.tall{flex:1 1 30%}
 }
+
+.stack{display:flex;flex-direction:column;gap:16px}
+h3{margin:0;font-size:14px;font-weight:600}
+.row-btns{display:flex;flex-wrap:wrap;gap:8px}
+.userbox{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:#163652;border-radius:10px;font-size:13px}
+.u-name{font-weight:600}.u-role{font-size:12px;color:#A9B8C9}
+.linkbtn.light{color:#C9D5E2}
+.dot.off{background:#E8A33D}
+body.server .desk-only,body:not(.server) .srv-only{display:none!important}
+.modal.login{background:var(--navy)}
+.dialog.narrow{width:min(380px,100%);display:flex;flex-direction:column;gap:14px;padding:28px}
+.brand.dark{padding:0;color:var(--ink)}
+.lang.light{background:#EEF1F5;margin-top:4px}.lang.light button{color:var(--muted)}.lang.light button.on{background:#fff;color:var(--ink)}
+code.token{display:block;word-break:break-all;font-size:13px;padding:8px;margin-top:6px;background:#fff}
+.chip.role{background:#E8EEF6;color:var(--pend)}

@@ -82,6 +82,7 @@ class Bot:
                     self.status = "token noto'g'ri"
                     return
                 self.bot_name = "@" + me["result"].get("username", "")
+                self.status = "ishlayapti"  # token to'g'ri — birinchi so'rov javobini (50 soniyagacha) kutmasdan
             except Exception:
                 self.status = "internet yo'q"
             while True:

@@ -217,3 +217,38 @@ def test_server_url_scheme_guess():
     assert _clean_url("192.168.1.10:8765/") == "http://192.168.1.10:8765"
     assert _clean_url("chek.95-182-118-199.sslip.io") == "https://chek.95-182-118-199.sslip.io"
     assert _clean_url("http://srv:8765") == "http://srv:8765"
+
+
+def test_desktop_connects_to_server_without_token(client, monkeypatch, tmp_path):
+    """Oddiy xodimning dasturi: faqat server manzili bilan ulanadi (agent tokenisiz) — my.soliq.uz agenti bo'lmaydi."""
+    import httpx
+
+    calls = []
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, headers=None):
+            calls.append(url)
+            req = httpx.Request("GET", url)
+            if url.endswith("/health"):
+                mode = "server" if "chek" in url else "desktop"
+                return httpx.Response(200, json={"ok": True, "mode": mode}, request=req)
+            return httpx.Response(401, json={}, request=req)
+
+    monkeypatch.setattr("app.desktop_api.httpx.AsyncClient", FakeClient)
+    r = client.post("/api/server/connect", json={"url": "chek.95-182-118-199.sslip.io"})
+    assert r.status_code == 200 and r.json() == {"ok": True, "server_url": "https://chek.95-182-118-199.sslip.io", "agent": False}
+    st = client.get("/api/settings").json()
+    assert st["server_url"] == "https://chek.95-182-118-199.sslip.io" and not st["server_agent_token_set"]
+    # noto'g'ri token — rad etiladi
+    assert client.post("/api/server/connect", json={"url": "https://chek.x.io", "token": "agt_bad"}).status_code == 400
+    # QR chek serveri bo'lmagan manzil (masalan oddiy dastur) — rad etiladi
+    assert client.post("/api/server/connect", json={"url": "http://192.168.152.0:8765"}).status_code == 400

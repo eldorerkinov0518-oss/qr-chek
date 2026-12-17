@@ -177,7 +177,7 @@
         <div class="small"><b data-i18n="setStatus"></b> <span id="srvState">—</span></div>
         <div class="grid2">
           <label><span data-i18n="srvUrl"></span><input id="srvUrl" placeholder="https://chek.95-182-118-199.sslip.io"></label>
-          <label><span data-i18n="srvToken"></span><input id="srvToken" autocomplete="off" placeholder="agt_…"></label>
+          <label><span data-i18n="srvToken"></span><input id="srvToken" autocomplete="off" placeholder="agt_…"><span class="small muted" data-i18n="srvTokenHint"></span></label>
         </div>
         <div class="row-btns"><button class="btn primary" type="button" id="srvConnect" data-i18n="srvConnect"></button><button class="btn" type="button" id="srvMigrate" data-i18n="srvMigrate"></button><a class="btn" id="srvOpen" target="_blank" rel="noopener" data-i18n="srvOpen"></a><button class="btn danger" type="button" id="srvDisconnect" data-i18n="srvDisconnect"></button></div>
       </section>
@@ -196,7 +196,7 @@
             <label><span data-i18n="uTg"></span><input name="tg_id" inputmode="numeric"></label>
             <label><span data-i18n="uRole"></span><select name="role"><option value="user" data-i18n="uUser"></option><option value="admin" data-i18n="uAdmin"></option></select></label>
           </div>
-          <label class="check"><input type="checkbox" name="can_view_all"> <span data-i18n="uViewAll"></span></label>
+          <label class="check"><input type="checkbox" name="can_view_all" checked> <span data-i18n="uViewAll"></span></label>
           <label class="check"><input type="checkbox" name="can_send_soliq"> <span data-i18n="uSend"></span></label>
           <label class="check"><input type="checkbox" name="active" checked> <span data-i18n="uActive"></span></label>
           <div class="form-err" id="userErr"></div>

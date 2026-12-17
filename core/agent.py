@@ -20,7 +20,16 @@ from decimal import Decimal
 log = logging.getLogger("qrchek.agent")
 
 # Kompyuter agentining holati (desktop sozlamalarida ko'rinadi)
-AGENT: dict = {"connected": False, "server": "", "last_ok": 0.0, "last_error": "", "done": 0, "unsynced": 0, "synced_at": 0.0}
+AGENT: dict = {
+    "agent": False,
+    "connected": False,
+    "server": "",
+    "last_ok": 0.0,
+    "last_error": "",
+    "done": 0,
+    "unsynced": 0,
+    "synced_at": 0.0,
+}
 SYNC_EVERY = 20  # soniya: server ishlamagan vaqtda ichki bazaga kiritilganlarni serverga o'tkazish
 
 
@@ -119,7 +128,7 @@ async def agent_loop(store, kabinet):
             url = (st.get("server_url") or "").rstrip("/")
             token = st.get("server_agent_token") or ""
             if url and token:
-                AGENT.update(server=url)
+                AGENT.update(server=url, agent=True)
                 async with httpx.AsyncClient(timeout=30, headers={"Authorization": f"Bearer {token}"}) as cli:
                     r = await cli.get(f"{url}/api/agent/next")
                     if r.status_code == 401:
@@ -139,6 +148,14 @@ async def agent_loop(store, kabinet):
                         await cli.post(f"{url}/api/agent/done/{job['id']}", json=res)
                         AGENT["done"] += 1
                         continue  # navbatda yana bo'lishi mumkin
+            elif url:
+                # Agent tokenisiz ulangan kompyuter (oddiy xodim): faqat server ishlayotganini kuzatamiz
+                AGENT.update(server=url, agent=False)
+                if time.time() - AGENT["last_ok"] > 15:
+                    async with httpx.AsyncClient(timeout=10) as cli:
+                        r = await cli.get(f"{url}/health")
+                        r.raise_for_status()
+                    AGENT.update(connected=True, last_ok=time.time(), last_error="", unsynced=store.unsynced_count())
             else:
                 AGENT.update(connected=False, server="")
         except asyncio.CancelledError:

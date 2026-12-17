@@ -13,7 +13,7 @@ router = APIRouter()
 
 class ConnectIn(BaseModel):
     url: str
-    token: str
+    token: str = ""
 
 
 def _clean_url(url: str) -> str:
@@ -29,21 +29,27 @@ def _clean_url(url: str) -> str:
 
 @router.post("/api/server/connect")
 async def connect(body: ConnectIn):
-    """Server manzili va agent tokenini tekshirib saqlaydi. Shundan keyin bu kompyuter
-    serverdagi my.soliq.uz ishlarini bajaradi, oyna esa server saytini ochadi."""
+    """Kompyuterni umumiy serverga ulaydi. Shundan keyin dastur oynasi server saytini ochadi (har kim o'z logini bilan).
+    Agent tokeni ixtiyoriy — faqat my.soliq.uz ishlarini bajaradigan kompyuterda (ЭЦП turgan) kiritiladi."""
     url = _clean_url(body.url)
     token = body.token.strip()
     try:
         async with httpx.AsyncClient(timeout=15) as cli:
-            r = await cli.get(f"{url}/api/agent/ping", headers={"Authorization": f"Bearer {token}"})
-    except httpx.HTTPError as e:
-        raise HTTPException(502, {"message": f"Serverga ulanib bo'lmadi: {e}"})
-    if r.status_code == 401:
-        raise HTTPException(400, {"message": "Agent tokeni noto'g'ri"})
-    if r.status_code != 200:
-        raise HTTPException(502, {"message": f"Server javobi: {r.status_code}"})
+            h = await cli.get(f"{url}/health")
+            if h.status_code != 200 or h.json().get("mode") != "server":
+                raise HTTPException(400, {"message": "Bu manzilda QR chek serveri topilmadi"})
+            if token:
+                r = await cli.get(f"{url}/api/agent/ping", headers={"Authorization": f"Bearer {token}"})
+                if r.status_code == 401:
+                    raise HTTPException(400, {"message": "Agent tokeni noto'g'ri"})
+                if r.status_code != 200:
+                    raise HTTPException(502, {"message": f"Server javobi: {r.status_code}"})
+    except HTTPException:
+        raise
+    except (httpx.HTTPError, ValueError) as e:
+        raise HTTPException(502, {"message": f"Serverga ulanib bo'lmadi: {e}"}) from e
     m.store.save_settings({"server_url": url, "server_agent_token": token})
-    return {"ok": True, "server_url": url}
+    return {"ok": True, "server_url": url, "agent": bool(token)}
 
 
 @router.post("/api/server/disconnect")

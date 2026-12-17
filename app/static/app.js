@@ -563,7 +563,7 @@ async function loadSettings() {
     $("#agentCardState").textContent = k.agent_online ? t("agentOn") : t("agentOff");
   } else {
     const ag = st.agent || {};
-    $("#srvUrl").value = st.server_url || "";
+    $("#srvUrl").value = st.server_url || $("#srvUrl").placeholder;
     $("#srvToken").value = "";
     $("#srvToken").placeholder = st.server_agent_token_set ? t("setTokenSet") : "agt_…";
     $("#srvState").textContent = st.server_url ? (ag.connected ? t("srvConnected", { u: st.server_url }) : (tm(ag.last_error) || t("srvNot")) + " — " + st.server_url) : t("srvNot");
@@ -642,10 +642,13 @@ $("#agentNew").onclick = async () => {
 
 /* desktop: serverga ulanish */
 $("#srvConnect").onclick = async (e) => {
-  const url = $("#srvUrl").value.trim(), token = $("#srvToken").value.trim();
-  if (!url || !token) { toast(t("srvUrl") + " / " + t("srvToken"), "bad"); return; }
+  const url = $("#srvUrl").value.trim() || $("#srvUrl").placeholder, token = $("#srvToken").value.trim();
   busy(e.target, true);
-  try { await api("/api/server/connect", { method: "POST", body: { url, token } }); toast(t("saved"), "ok"); setTimeout(loadSettings, 2500); }
+  try {
+    const x = await api("/api/server/connect", { method: "POST", body: { url, token } });
+    toast(t("srvDone"), "ok");
+    setTimeout(() => (location.href = x.server_url + "/"), 1500); // oyna darhol server saytiga oʻtadi
+  }
   catch (er) { toast(er.message, "bad"); } finally { busy(e.target, false); }
 };
 $("#srvDisconnect").onclick = async () => { await api("/api/server/disconnect", { method: "POST" }); loadSettings(); };

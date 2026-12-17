@@ -57,15 +57,16 @@ begin
   if CurStep = ssPostInstall then
   begin
     if WizardIsTaskSelected('server') then
-    begin
       { Belgi fayli: shu kompyuterda dastur har doim ichki server rejimida ochiladi }
-      SaveStringToFile(ExpandConstant('{app}\server.mode'), 'server', False);
-      { Tarmoqdan kirish uchun 8765-portni ochish (administrator ruxsati so'raladi; avtomatik yangilanishda so'ralmaydi) }
-      if not WizardSilent then ShellExec('runas', 'cmd.exe',
-        '/c netsh advfirewall firewall delete rule name="QR chek server" & netsh advfirewall firewall add rule name="QR chek server" dir=in action=allow protocol=TCP localport=8765',
-        '', SW_HIDE, ewWaitUntilTerminated, R);
-    end
+      SaveStringToFile(ExpandConstant('{app}\server.mode'), 'server', False)
     else
       DeleteFile(ExpandConstant('{app}\server.mode'));
+    { Ofis tarmog'idan (telefon, boshqa kompyuter) kirish uchun 8765-portni ochish.
+      Administrator ruxsati bir marta so'raladi; avtomatik yangilanishda so'ralmaydi.
+      Port ochilsa ham dastur tarmoqdan kirishni faqat sozlamada yoqilganda va PIN/login bilan beradi. }
+    if not WizardSilent then
+      ShellExec('runas', 'cmd.exe',
+        '/c netsh advfirewall firewall delete rule name="QR chek server" & netsh advfirewall firewall add rule name="QR chek server" dir=in action=allow protocol=TCP localport=8765 profile=any',
+        '', SW_HIDE, ewWaitUntilTerminated, R);
   end;
 end;

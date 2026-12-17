@@ -597,7 +597,16 @@ async def put_settings(body: dict):
     token_changed = "tg_token" in body
     if body.get("tg_token") == "-":
         body["tg_token"] = ""
+    before = {str(x) for x in store.settings().get("tg_allowed", [])}
     store.save_settings(body)
+    new_ids = [str(x) for x in body.get("tg_allowed", []) if str(x) not in before] if "tg_allowed" in body else []
+    if new_ids and bot and not os.environ.get("QRCHEK_NO_BOT"):
+        from core.tgbot import HELP
+
+        # xodim ruxsat berilganini darhol bilsin
+        app.state.notify_task = asyncio.create_task(
+            bot.notify(new_ids, "✅ Sizga ruxsat berildi — endi cheklarni yuborishingiz mumkin.\n\n" + HELP)
+        )
     if token_changed and bot and not os.environ.get("QRCHEK_NO_BOT"):
         bot.start()
     return public_settings()

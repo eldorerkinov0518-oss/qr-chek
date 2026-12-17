@@ -109,6 +109,19 @@ class Bot:
                     self.status = "internet yo'q, qayta ulanmoqda"
                     await asyncio.sleep(5)
 
+    async def notify(self, chat_ids, text: str):
+        """Ruxsat berilgan xodimga xabar (shaxsiy chatda chat_id = Telegram ID). Xato bo'lsa jim o'tadi."""
+        token = (self.get_settings().get("tg_token") or "").strip()
+        if not token:
+            return
+        api = f"https://api.telegram.org/bot{token}"
+        async with httpx.AsyncClient(timeout=20) as cli:
+            for cid in chat_ids:
+                try:
+                    await self._send(cli, api, cid, text)
+                except Exception:  # noqa: BLE001
+                    log.warning("xabar yuborilmadi: %s", cid)
+
     async def _send(self, cli, api, chat_id, text):
         await cli.post(f"{api}/sendMessage", json={"chat_id": chat_id, "text": uz_fix(text)[:4000], "disable_web_page_preview": True})
 

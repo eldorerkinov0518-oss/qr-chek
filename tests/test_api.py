@@ -82,3 +82,21 @@ def test_lan_access_needs_toggle_and_pin(client):
     assert phone.get("/api/receipts").status_code == 401
     assert phone.get("/api/receipts", auth=("telefon", "4827")).status_code == 200
     assert phone.get("/api/receipts", auth=("telefon", "0000")).status_code == 401
+
+
+def test_approving_telegram_user_notifies_them(client, monkeypatch):
+    import app.main as m
+
+    sent = []
+
+    async def fake_notify(ids, text):
+        sent.append((ids, text))
+
+    monkeypatch.setattr(m.bot, "notify", fake_notify)
+    monkeypatch.delenv("QRCHEK_NO_BOT")
+    client.put("/api/settings", json={"tg_allowed": ["111"]})
+    client.put("/api/settings", json={"tg_allowed": ["111", "222"]})
+    client.put("/api/settings", json={"tg_allowed": ["111", "222"]})  # o'zgarmadi — xabar yo'q
+    client.get("/health")
+    assert [ids for ids, _ in sent] == [["111"], ["222"]]
+    assert "ruxsat berildi" in sent[0][1]

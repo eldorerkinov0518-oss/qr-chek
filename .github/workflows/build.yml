@@ -51,7 +51,8 @@ jobs:
         run: |
           # Versiya: app/main.py dagi "1.3.x" ning birinchi ikki raqami + yig'ish tartib raqami (masalan 1.3.57).
           # Shu raqam dastur ichiga ham yoziladi — avtomatik yangilanish shu bo'yicha solishtiradi.
-          BASE=$(python -c "import re;print(re.search(r'VERSION = \"(\d+\.\d+)', open('app/main.py').read()).group(1))")
+          BASE=$(sed -nE 's/^VERSION = "([0-9]+\.[0-9]+).*/\1/p' app/main.py)
+          [ -n "$BASE" ] || { echo "VERSION topilmadi"; exit 1; }
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="$BASE.${GITHUB_RUN_NUMBER}"; fi
           echo "APP_VERSION=$V" >> $GITHUB_ENV
           sed -i "s/^VERSION = .*/VERSION = \"$V\"/" app/main.py

@@ -571,13 +571,24 @@ def lan_urls() -> list[str]:
     import socket
 
     port = int(os.environ.get("QRCHEK_PORT", "8765"))
-    ips = set()
+    # Asosiy manzil: internetga chiqadigan tarmoq kartasi (paket yuborilmaydi — faqat yo'nalish aniqlanadi).
+    # getaddrinfo VPN/virtual kartalarning manzillarini ham beradi — ular oxirida, faqat asosiysi topilmasa.
+    primary = ""
     try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ips.add(info[4][0])
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+            sk.connect(("10.255.255.255", 1))
+            primary = sk.getsockname()[0]
     except OSError:
         pass
-    urls = [f"http://{ip}:{port}" for ip in sorted(ips) if not ip.startswith("127.")]
+    others = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            others.add(info[4][0])
+    except OSError:
+        pass
+    ok = lambda ip: ip and not ip.startswith(("127.", "169.254.", "0.")) and not ip.endswith((".0", ".255"))  # noqa: E731
+    ips = [primary] if ok(primary) else sorted(ip for ip in others if ok(ip))
+    urls = [f"http://{ip}:{port}" for ip in ips]
     if SERVER:  # kompyuter nomi bilan ham (IP o'zgarsa ham ishlaydi)
         urls.insert(0, f"http://{socket.gethostname()}:{port}")
     return urls

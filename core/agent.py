@@ -20,7 +20,23 @@ from decimal import Decimal
 log = logging.getLogger("qrchek.agent")
 
 # Kompyuter agentining holati (desktop sozlamalarida ko'rinadi)
-AGENT: dict = {"connected": False, "server": "", "last_ok": 0.0, "last_error": "", "done": 0}
+AGENT: dict = {"connected": False, "server": "", "last_ok": 0.0, "last_error": "", "done": 0, "unsynced": 0, "synced_at": 0.0}
+SYNC_EVERY = 20  # soniya: server ishlamagan vaqtda ichki bazaga kiritilganlarni serverga o'tkazish
+
+
+async def sync_to_server(store, cli, url: str) -> int:
+    """Ichki bazadagi serverga o'tmagan cheklar/fakturalarni yuboradi (server takrorlarni o'zi tashlab yuboradi)."""
+    sent = 0
+    for _ in range(20):  # bir martada ko'pi bilan 20 × 300 yozuv
+        data = store.export_unsynced()
+        if not (data["receipts"] or data["fakturas"]):
+            break
+        r = await cli.post(f"{url}/api/agent/import", json=data)
+        r.raise_for_status()
+        store.mark_synced(data)
+        sent += len(data["receipts"]) + len(data["fakturas"])
+    AGENT.update(unsynced=store.unsynced_count(), synced_at=time.time())
+    return sent
 
 
 def payload_for(store, job: dict) -> dict | None:
@@ -101,6 +117,10 @@ async def agent_loop(store, kabinet):
                         continue
                     r.raise_for_status()
                     AGENT.update(connected=True, last_ok=time.time(), last_error="")
+                    if time.time() - AGENT["synced_at"] > SYNC_EVERY:
+                        n = await sync_to_server(store, cli, url)
+                        if n:
+                            log.info("serverga o'tkazildi: %s ta", n)
                     job = r.json().get("job")
                     if job:
                         async with kabinet.lock:
@@ -122,6 +142,18 @@ async def agent_loop(store, kabinet):
                     continue
         except asyncio.CancelledError:
             raise
+        except (httpx.TransportError, httpx.HTTPStatusError):
+            AGENT.update(connected=False, last_error="Server javob bermayapti — ichki bazada ishlanmoqda")
+            try:
+                AGENT["unsynced"] = store.unsynced_count()
+            except Exception:  # noqa: BLE001
+                pass
+            await asyncio.sleep(5)
+            continue
         except Exception as e:
             AGENT.update(connected=False, last_error=str(e)[:200])
+            try:
+                AGENT["unsynced"] = store.unsynced_count()
+            except Exception:  # noqa: BLE001
+                pass
         await asyncio.sleep(2)

@@ -1,0 +1,255 @@
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><meta http-equiv="content-type" content="application/vnd.ms-excel; charset=UTF-8"><head><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Worksheet</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body><table>
+			<table>
+				<tr><th colspan="15" rowspan="3" align="center"><div class="be__title">
+            Счет-фактура<br>№ 338 от 13.11.2026<br>к договору № 085 от 20.08.2026        </div></th></tr>
+			</table>
+			<tr><td colspan="15">&nbsp;</td></tr>
+			<table>
+				<tr>
+				<td colspan="5">
+				<table border="1">
+				<tr>
+					<td colspan="2">
+						Поставщик:
+					</td>
+					<td colspan="3" align="left">
+						&quot;TEST FARM&quot; MCHJ
+					</td>
+				</tr>
+				<tr>
+					<td colspan="2">
+						Адрес:
+					</td>
+					<td colspan="3" align="left"> TEST FIO </td>
+				</tr>
+				<tr>
+					<td colspan="2">
+						Идентификационный номер поставщика (ИНН):
+					</td>
+					<td colspan="3" align="left">
+						300000011
+					</td>
+				</tr>
+				<tr>
+					<td colspan="2">
+						Регистрационный код плательщика НДС:
+					</td>
+					<td colspan="3" align="left">
+						300000000011 (сертификат активный)
+					</td>
+				</tr>
+				<tr>
+					<td colspan="2">
+						Р/С:
+					</td>
+					<td colspan="3" align="left">
+						20208000000000000000&nbsp;
+					</td>
+				</tr>
+				<tr>
+					<td colspan="2">
+						МФО:
+					</td>
+					<td colspan="3" align="left">
+						00445&nbsp;
+					</td>
+				</tr>
+				<tr>
+					<td colspan="2">
+						TG:
+					</td>
+					<td colspan="3" align="left">
+						
+					</td>
+				</tr>
+			</table>
+				</td>
+				<td colspan="10">
+				<table border="1">
+				<tr>
+					<td colspan="5">
+						Покупатель:
+					</td>
+					<td colspan="5" align="left">
+						&quot;TEST XARIDOR&quot; MCHJ
+					</td>
+				</tr>
+				<tr>
+					<td colspan="5">
+						Адрес:
+					</td>
+					<td colspan="5" align="left"> TEST FIO </td>
+				</tr>
+				<tr>
+					<td colspan="5">
+						Идентификационный номер покупателя (ИНН):
+					</td>
+					<td colspan="5" align="left">
+						300000099
+					</td>
+				</tr>
+				<tr>
+					<td colspan="5">
+						Регистрационный код плательщика НДС:
+					</td>
+					<td colspan="5" align="left">
+						300000000099 (сертификат активный)
+					</td>
+				</tr>
+				<tr>
+					<td colspan="5">
+						Р/С:
+					</td>
+					<td colspan="5" align="left">
+						20208000000000000000&nbsp;
+					</td>
+				</tr>
+				<tr>
+					<td colspan="5">
+						МФО:
+					</td>
+					<td colspan="5" align="left">
+						01158&nbsp;
+					</td>
+				</tr>
+				<tr>
+					<td colspan="5">
+						TG:
+					</td>
+					<td colspan="5" align="left">
+						
+					</td>
+				</tr>
+			</table>
+				</td>
+				</tr>
+			</table>
+			<tr><td colspan="15">&nbsp;</td></tr>
+			<table class="be__products-table" border="1">
+    <thead>
+    <tr>
+        <th rowspan="2">№</th>
+                <th rowspan="2">Наименование товаров (услуг)</th>
+                            <th rowspan="2">Идентификационный код и название по Единому электронному национальному каталогу товаров (услуг)</th>
+                                    <th rowspan="2">Отпуск лекарственных средств</th>
+                <th rowspan="2">Серия</th>
+        <th rowspan="2">Единица измерения</th>
+        <th rowspan="2">Базовая<br>цена</th>
+        <th rowspan="2">Наценка, %</th>
+        <th rowspan="2">Количество</th>
+        <th rowspan="2">Цена</th>
+                <th rowspan="2">Стоимость поставки</th>
+        <th colspan="2">НДС</th>
+        <th rowspan="2">Стоимость поставки<br>с учетом НДС</th>
+                    <th rowspan="2">Происхождение товара</th>
+            </tr>
+    <tr>
+                <th>Ставка</th>
+        <th>Сумма</th>
+    </tr>
+    <tr>
+        <td></td>
+        
+        
+        
+                            
+                            
+        
+                            
+        
+                    <td class="be__tac">1</td>
+                    <td class="be__tac">2</td>
+                    <td class="be__tac">3</td>
+                    <td class="be__tac">4</td>
+                    <td class="be__tac">5</td>
+                    <td class="be__tac">6</td>
+                    <td class="be__tac">7</td>
+                    <td class="be__tac">8</td>
+                    <td class="be__tac">9</td>
+                    <td class="be__tac">10</td>
+                    <td class="be__tac">11</td>
+                    <td class="be__tac">12</td>
+                    <td class="be__tac">13</td>
+                    <td class="be__tac">14</td>
+        
+    </tr>
+    </thead>
+    <tbody>
+                <tr>
+            <td class="be__tac">1</td>
+                        <td class="be__word_wrap">Мельдоний / Meldonium  сер.002260401-01</td>
+                                        <td class="be__word_wrap">
+                    02825001006000000
+                                            -
+                                        Гидразин и гидроксиламин и их неорганические соли
+                </td>
+                                                                        <td class="be__word_wrap">Без рецепта</td>
+                                        <td class="be__word_wrap">002260401-01</td>
+            <td>
+                                    килограмм
+                            </td>
+            <td class="be__tar_no_wrap">903 851,19</td>
+            <td class="be__tac">15</td>
+            <td class="be__tac_no_wrap">
+                                    300,000000
+                            </td>
+            <td class="be__tar_no_wrap">
+                                    1 039 428,87
+                            </td>
+                        <td class="be__tar_no_wrap">311 828 661,00</td>
+                            <td class="be__tac">12%</td>
+                <td class="be__tar_no_wrap">37 419 439,32</td>
+                <td class="be__tar_no_wrap">349 248 100,32</td>
+                                        <td>Купля-продажа</td>
+                    </tr>
+                <tr>
+                
+        <td class="be__tar bold" colspan="2">Итого</td>
+
+        
+                    <td></td>
+        
+                    <td></td>
+        
+        
+        <td colspan="6"></td>
+                <td class="be__tar bold">311 828 661,00</td>
+                    <td class="be__tar bold" colspan="2">37 419 439,32</td>
+                <td class="be__tar bold">349 248 100,32</td>
+                    <td class="be__tar"></td>
+            </tr>
+    </tbody>
+</table>
+			<tr><td colspan="15">&nbsp;</td></tr>
+			<div class="be__doc_totalsum">
+    Всего к оплате:
+                            Триста сорок девять миллионов двести сорок восемь тысяч сто сум 32 тийин
+                                        . в т. ч. НДС: 37 419 439.32
+                                .
+    </div>
+			<tr><td colspan="15">&nbsp;</td></tr>
+      
+			<table>
+			<tr>
+				<td colspan="7.5">
+					<table>
+						<tr></tr><tr></tr><tr></tr><tr></tr><tr></tr><tr></tr>
+					</table>
+				</td>
+				<td colspan="7.5">
+					<table>
+						<tr></tr><tr></tr><tr>
+						<td></td>
+						<td align="center">(подпись покупателя или уполномоченного представителя)</td>
+					</tr>
+					<tr></tr><tr>
+						<td colspan="2" style="border-bottom: 1px solid #000" align="center">TEST FIO</td>
+					</tr>
+					<tr>
+						<td colspan="2" align="center">ФИО получателя</td>
+					</tr>
+					</table>
+				</td>
+			</tr>
+			</table>
+		</table></body></html>

@@ -145,3 +145,8 @@ body.server .desk-only,body:not(.server) .srv-only{display:none!important}
 .lang.light{background:#EEF1F5;margin-top:4px}.lang.light button{color:var(--muted)}.lang.light button.on{background:#fff;color:var(--ink)}
 code.token{display:block;word-break:break-all;font-size:13px;padding:8px;margin-top:6px;background:#fff}
 .chip.role{background:#E8EEF6;color:var(--pend)}
+
+#fCheck:empty{display:none}
+#view-fakturalar .list{flex:1 1 360px}#view-fakturalar .detail{flex:1.7 1 600px}#fDetail .t td,#fDetail .t th{font-size:13px;padding-left:8px;padding-right:8px}
+.net-banner{margin:0 0 16px;padding:12px 16px;border-radius:12px;font-size:14px;line-height:1.5;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border:1px solid}
+.net-banner.warn{background:#FFF6E5;border-color:#F2D9A6;color:#6B4100}.net-banner.ok{background:var(--ok-bg);border-color:#BFE6DD;color:var(--ok)}.net-banner.bad{background:var(--bad-bg);border-color:#F0C9C9;color:var(--bad)}

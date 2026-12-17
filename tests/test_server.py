@@ -80,8 +80,50 @@ def test_import_from_computer_without_duplicates(server, tmp_path):
     admin = login(m, "admin", "admin-parol-123")
     token = admin.post("/api/agent-token").json()["token"]
     agent = TestClient(m.app, headers={"Authorization": f"Bearer {token}"})
-    assert agent.post("/api/agent/import", json=local.export_all()).json() == {"added": 1, "updated": 0}
-    assert agent.post("/api/agent/import", json=local.export_all()).json() == {"added": 0, "updated": 0}
+    assert agent.post("/api/agent/import", json=local.export_all()).json() == {"added": 1, "updated": 0, "fakturas": 0}
+    assert agent.post("/api/agent/import", json=local.export_all()).json() == {"added": 0, "updated": 0, "fakturas": 0}
     row = admin.get("/api/receipts").json()["receipts"][0]
     assert row["rrn"] == "000000000777" and row["soliq_status"] == "registered"
     assert admin.post("/api/scan", json={"text": URL}).status_code == 409
+
+
+def test_offline_local_db_syncs_when_server_returns(server, tmp_path):
+    """Server ishlamaganda ichki bazaga kiritilganlar server tiklanganda o'zi o'tadi; keyingi o'zgarish ham."""
+    import asyncio
+
+    import httpx
+
+    from core.agent import AGENT, sync_to_server
+    from core.fstore import FakturaStore
+    from core.receipt import parse_qr
+    from core.store import Store
+    from tests.conftest import FIX, FakeFetcher
+
+    c, m = server
+    local = Store(tmp_path / "local" / "cheklar.db")
+    qr = parse_qr(URL)
+    rc, raw = asyncio.run(FakeFetcher().fetch(qr))
+    rid = local.save_ok(qr, rc, raw, (None, "Telegram: Ali"))
+    FakturaStore(local).add_xls((FIX / "faktura_oddiy.xls").read_bytes(), "f.xls", (None, ""))
+    assert local.unsynced_count() == 2
+
+    admin = login(m, "admin", "admin-parol-123")
+    token = admin.post("/api/agent-token").json()["token"]
+
+    async def run():
+        tr = httpx.ASGITransport(app=m.app)
+        async with httpx.AsyncClient(transport=tr, base_url="http://srv", headers={"Authorization": f"Bearer {token}"}) as cli:
+            return await sync_to_server(local, cli, "http://srv")
+
+    assert asyncio.run(run()) == 2
+    assert local.unsynced_count() == 0 and AGENT["unsynced"] == 0
+    row = admin.get("/api/receipts").json()["receipts"][0]
+    assert row["created_by_name"] == "Telegram: Ali" and not row["rrn"]
+    assert admin.get("/api/fakturas").json()["summary"]["count"] == 1
+
+    # oflayn paytida RRN qo'shildi — keyingi sinxronda serverga ham o'tadi
+    local.set_rrn(rid, "000000000777")
+    assert local.unsynced_count() == 1
+    assert asyncio.run(run()) == 1
+    assert admin.get("/api/receipts").json()["receipts"][0]["rrn"] == "000000000777"
+    assert asyncio.run(run()) == 0

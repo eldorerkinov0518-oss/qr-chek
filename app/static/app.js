@@ -13,7 +13,8 @@ const S = { month: "", rows: [], sel: null, checked: new Set(), settings: {} };
 async function api(path, opts = {}) {
   const o = { ...opts, headers: { ...(opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) } };
   if (o.body && typeof o.body !== "string" && !(o.body instanceof FormData)) o.body = JSON.stringify(o.body);
-  const r = await fetch(path, o);
+  let r;
+  try { r = await fetch(path, o); } catch (e) { netLost(); throw e; }
   let data = null;
   try { data = await r.json(); } catch { data = null; }
   if (r.status === 401 && data && data.login) showLogin(data.no_admin);
@@ -41,17 +42,19 @@ $$(".lang button").forEach((b) => (b.onclick = () => {
   renderLang();
   load();
   if (!$("#view-hisobot").hidden) loadReport();
+  if (!$("#view-fakturalar").hidden) loadFakturas();
   if (!$("#view-sozlamalar").hidden) loadSettings();
 }));
 
 /* ---------- navigatsiya ---------- */
 function show(view) {
-  if (!["cheklar", "hisobot", "sozlamalar"].includes(view)) view = "cheklar";
+  if (!["cheklar", "fakturalar", "hisobot", "sozlamalar"].includes(view)) view = "cheklar";
   $$(".view").forEach((v) => (v.hidden = v.id !== "view-" + view));
   $$(".nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
   if (view === "cheklar") setTimeout(() => $("#scan").focus(), 50);
   if (view === "hisobot") loadReport();
   if (view === "sozlamalar") loadSettings();
+  if (view === "fakturalar") { loadFakturas().catch((e) => toast(e.message, "bad")); setTimeout(() => $("#fScan").focus(), 50); }
 }
 $$(".nav a").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); history.replaceState(null, "", "#" + a.dataset.view); show(a.dataset.view); }));
 
@@ -311,10 +314,29 @@ function applyMode() {
   navSet.hidden = srv && meU.role !== "admin";
 }
 
+/* Server ishlamasa — ichki baza (Windows dasturi). Ichki bazada ishlaganda server tiklangani koʻrsatiladi. */
+function netBanner(html, kind) {
+  const b = $("#netBanner");
+  if (!html) { b.hidden = true; b.innerHTML = ""; return; }
+  b.className = "net-banner " + kind; b.innerHTML = html; b.hidden = false;
+}
+function netLost() {
+  if (!isServer()) return;
+  netBanner(`<b>${t("lostH")}</b> ${t("lostP")} <a class="btn sm" href="http://127.0.0.1:8765/#offline">${t("lostGo")}</a>`, "bad");
+}
+function localServerBanner(a) {
+  if (!a || !a.server) { netBanner(""); return; }
+  const wait = a.unsynced ? " " + t("offWait", { n: a.unsynced }) : "";
+  if (!a.connected) netBanner(`<b>${t("offH")}</b> ${t("offP")}${wait}`, "warn");
+  else if (location.hash === "#offline" || a.unsynced) netBanner(`<b>${t("onH")}</b> ${a.unsynced ? wait : t("onSynced")} <a class="btn sm primary" href="${esc(a.server)}/">${t("onGo")}</a>`, "ok");
+  else netBanner("");
+}
+
 async function updateAgentState() {
   try {
     const k = await api("/api/kabinet/state");
     let txt, on = true;
+    if (k.server) netBanner(""); else localServerBanner(k.agent);
     if (k.server) { on = k.agent_online; txt = (on ? t("agentOn") : t("agentOff")) + (k.queue ? " · " + t("queueN", { n: k.queue }) : ""); }
     else if (k.agent && k.agent.server) { on = k.agent.connected; txt = on ? t("srvConnected", { u: k.agent.server.replace(/^https?:\/\//, "") }) : tm(k.agent.last_error) || t("srvNot"); }
     else { txt = t("via") + (k.queue ? " · " + t("queueN", { n: k.queue }) : ""); }
@@ -352,7 +374,7 @@ scan.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefa
 scan.addEventListener("input", () => {
   // Skaner Enter yubormasa: toʻliq havola kelganda oʻzi yuboriladi
   clearTimeout(scanTimer);
-  scanTimer = setTimeout(() => { if (/[?&](s|ы)=\d{6,}/i.test(scan.value)) submitScan(scan.value); }, 400);
+  scanTimer = setTimeout(() => { if (/[?&](s|ы)=\d{6,}|(tinOrPinfl|ештЩкЗштад)=\d{9,14}/i.test(scan.value)) submitScan(scan.value); }, 400);
 });
 document.addEventListener("keydown", (e) => {
   // Skaner har doim maydonga yozsin

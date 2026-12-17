@@ -1,7 +1,8 @@
 """Windows dasturi: ichki serverni ishga tushirib, Edge «ilova» oynasida ochadi.
 
   QRchek.exe              — oynani ochadi (server ishlamayotgan bo'lsa, ishga tushiradi);
-                            umumiy serverga ulangan bo'lsa — server saytini ochadi
+                            umumiy serverga ulangan bo'lsa — server saytini ochadi, server javob
+                            bermasa — ichki bazani (keyin ma'lumotlar serverga o'zi o'tadi)
   QRchek.exe --local      — har doim shu kompyuterdagi dasturni (sozlamalar, serverga ulash) ochadi
   QRchek.exe --background — faqat server va Telegram bot (Windows bilan birga ishga tushganda)
 
@@ -53,15 +54,24 @@ def edge_path() -> str | None:
     return None
 
 
+def server_alive(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url + "/health", timeout=5) as r:
+            return json.load(r).get("ok") is True
+    except Exception:
+        return False
+
+
 def target_url() -> str:
-    """Server ulangan bo'lsa — server sayti (umumiy baza), aks holda shu kompyuterdagi dastur."""
+    """Server ulangan va ishlayotgan bo'lsa — server sayti (umumiy baza).
+    Server javob bermasa — shu kompyuterdagi ichki baza (#offline); server tiklanganda ma'lumotlar o'zi o'tadi."""
     try:
         with urllib.request.urlopen(LOCAL + "/api/settings", timeout=3) as r:
             url = (json.load(r).get("server_url") or "").rstrip("/")
-            if url.startswith(("https://", "http://")):
-                return url + "/"
     except Exception:
-        pass
+        url = ""
+    if url.startswith(("https://", "http://")):
+        return url + "/" if server_alive(url) else LOCAL + "/#offline"
     return LOCAL + "/"
 
 

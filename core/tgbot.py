@@ -14,13 +14,17 @@ from collections.abc import Awaitable, Callable
 import httpx
 
 log = logging.getLogger("qrchek.bot")
-URL_RE = re.compile(r"https?://\S*soliq\.uz/check\?\S+", re.I)
+URL_RE = re.compile(r"https?://\S*soliq\.uz/(?:check\?|roaming-viewer/)\S+", re.I)
+DOC_RE = re.compile(r"\.(xls|pdf)$", re.I)  # Didox hisob-fakturasi fayllari
+MAX_DOC = 5 * 1024 * 1024
 
 HELP = (
     "Salom! Men chek qabul qiluvchi botman.\n\n"
     "• Telefon kamerasi bilan chekdagi QR ni o'qing → chiqqan havolani shu yerga yuboring (Ulashish → Telegram).\n"
     "• Yoki chekning rasmini yuboring — QR bo'lmasa ham raqamlarini o'qiyman.\n"
     "• Bank terminali chekining (Uzcard/Humo) rasmini ham yuboring — RRN ni olaman.\n\n"
+    "• Didox hisob-fakturasining .xls faylini yuboring — kirimga qo'shaman (PDF ham bo'ladi).\n"
+    "• Qog'ozdagi faktura QR havolasini yuborsangiz — kirim qilingan-qilinmaganini aytaman.\n\n"
     "Bir nechta rasmni birdaniga yuborsangiz bo'ladi."
 )
 
@@ -149,7 +153,9 @@ class Bot:
         if msg.get("photo"):
             file_id = msg["photo"][-1]["file_id"]  # eng katta o'lcham
             fname = "rasm.jpg"
-        elif msg.get("document", {}).get("mime_type", "").startswith("image/"):
+        elif msg.get("document", {}).get("mime_type", "").startswith("image/") or (
+            DOC_RE.search(msg.get("document", {}).get("file_name", "")) and msg["document"].get("file_size", 0) <= MAX_DOC
+        ):
             file_id = msg["document"]["file_id"]
             fname = msg["document"].get("file_name", "rasm")
         if file_id:
@@ -158,6 +164,6 @@ class Bot:
             data = (await cli.get(f"https://api.telegram.org/file/bot{token}/{path}")).content
             replies += await self.on_image(data, fname, sender)
         if not replies and text and not file_id:
-            replies = ["Chek havolasi yoki rasm topilmadi. QR havolasini yoki chek rasmini yuboring."]
+            replies = ["Chek havolasi yoki rasm topilmadi. QR havolasini, chek rasmini yoki faktura faylini yuboring."]
         if replies:
             await self._send(cli, api, chat, "\n".join(replies))

@@ -38,6 +38,13 @@ BAYAN MEDICAL uchun xarid cheklarini (fiskal cheklar, QR kodli) avtomatik qayta 
   ishlarni oladi (agent tokeni bilan), o'zida bajaradi va natijani qaytaradi. Desktop ham shu navbat modelida ishlaydi.
 - 2026-12-17: Serverga joylash Bayan ERP deploy'i orqali (MXIK sayti kabi) — bayan-erp ga PR, Eldor tasdiqlaydi.
   Server bazasi SQLite (/data, bitta jarayon), har tun 02:00 zaxira (30 ta). Birinchi admin: QRCHEK_ADMIN_PASSWORD.
+- 2026-12-17: Hisob-fakturalar — B yo'l (Didox .xls/PDF yuklash) birinchi, keyin A (Didox API) asosiy yo'l bo'ladi.
+  Qog'ozdagi faktura QR kodi faqat tekshirish uchun: bazada bor-yo'qligi va «kirim qilindi/qilinmadi» (my3.soliq.uz
+  kapchasi chetlab o'tilmaydi). Turlari: oddiy, farm (seriya, retsept, bazaviy narx, ustama), aksizli (stavka, summa).
+  1C uchun Didox'ning asl .xls fayli o'zgarishsiz beriladi. .xls da Rouming ID yo'q — QR bilan bog'lash uchun PDF ham yuklanadi.
+- 2026-12-17: Zaxira rejim — server ishlamasa Windows dasturi o'z ichki bazasini ochadi (#offline). Ichki bazadagi
+  yozuvlar synced/ver belgisi bilan kuzatiladi (SQLite trigger), server tiklanganda agent ularni /api/agent/import
+  orqali o'zi o'tkazadi (takrorsiz; keyingi o'zgarish — masalan RRN — ham o'tadi).
 
 ## Texnologiya
 Python 3.12, FastAPI + SQLite (kichik bir kishilik vosita — Django/PostgreSQL shart emas), Playwright (Edge),
@@ -57,6 +64,8 @@ Windows: PyInstaller + Inno Setup, GitHub Actions'da yig'iladi.
 - desktop.py — Windows ishga tushiruvchi (Edge --app oynasi, --background, --local)
 - core/agent.py — my.soliq.uz ishlari (fill/send/refresh) va agent sikli
 - app/server.py — server: login, foydalanuvchilar, agent API, zaxira; app/desktop_api.py — serverga ulash, ko'chirish
+- core/faktura.py — Didox faktura .xls o'qish (3 tur), QR/PDF dan ID; core/fstore.py — fakturalar jadvali
+- app/faktura_api.py — fakturalar API; app/static/faktura.js — «Hisob-fakturalar» sahifasi
 - deploy/Dockerfile — server obrazi (Playwright Chromium bilan)
 
 ## Buzilmaydigan qoidalar

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -98,6 +99,7 @@ DEFAULT_SETTINGS = {
     "agent_token_hash": "",  # server: kompyuter agenti (my.soliq.uz) tokeni xeshi
     "server_url": "",  # kompyuter: ulangan server manzili
     "server_agent_token": "",  # kompyuter: agent tokeni (faqat shu kompyuterda)
+    "faktura_pdf_waiting": [],  # .xls fayli hali kelmagan faktura PDF lari (ID lar)
 }
 
 SLIP_WINDOW_MIN = 20  # bank cheki va fiskal chek vaqti orasidagi ruxsat etilgan farq
@@ -131,6 +133,11 @@ class Store:
                 self.db.execute(f"ALTER TABLE receipts ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         if "created_by" not in have:
             self.db.execute("ALTER TABLE receipts ADD COLUMN created_by INTEGER")
+        add_sync_columns(self.db, "receipts")
+        from .fstore import SCHEMA as FSCHEMA
+
+        self.db.executescript(FSCHEMA)
+        add_sync_columns(self.db, "fakturas")
         self.db.commit()
 
     # ---- sozlamalar ----
@@ -475,7 +482,82 @@ class Store:
         return {
             "receipts": [dict(r) for r in self.db.execute("SELECT * FROM receipts ORDER BY id")],
             "slips": [dict(r) for r in self.db.execute("SELECT * FROM slips ORDER BY id")],
+            "fakturas": self._fakturas_export(),
         }
+
+    def export_unsynced(self, limit: int = 300) -> dict:
+        """Serverga hali o'tmagan cheklar va fakturalar (server ishlamagan vaqtda kiritilganlari)."""
+        rec = [dict(r) for r in self.db.execute("SELECT * FROM receipts WHERE synced=0 ORDER BY id LIMIT ?", (limit,))]
+        ids = {r["id"] for r in rec}
+        slips = [dict(r) for r in self.db.execute("SELECT * FROM slips ORDER BY id") if r["receipt_id"] in ids or r["receipt_id"] is None]
+        fak = []
+        if self._has_table("fakturas"):
+            for r in self.db.execute("SELECT * FROM fakturas WHERE synced=0 ORDER BY id LIMIT ?", (limit,)):
+                d = dict(r)
+                d["xls"] = base64.b64encode(bytes(d["xls"])).decode()
+                fak.append(d)
+        return {"receipts": rec, "slips": slips, "fakturas": fak}
+
+    def unsynced_count(self) -> int:
+        n = self.db.execute("SELECT COUNT(*) FROM receipts WHERE synced=0").fetchone()[0]
+        if self._has_table("fakturas"):
+            n += self.db.execute("SELECT COUNT(*) FROM fakturas WHERE synced=0").fetchone()[0]
+        return n
+
+    def mark_synced(self, data: dict):
+        """Yuborilgan nusxa (id, ver) bo'yicha: yuborish paytida o'zgargan yozuv keyingi safar qayta yuboriladi."""
+        with self._lock:
+            for table, key in (("receipts", "receipts"), ("fakturas", "fakturas")):
+                for r in data.get(key, []):
+                    self.db.execute(f"UPDATE {table} SET synced=1 WHERE id=? AND ver=?", (r["id"], r.get("ver", 0)))
+            self.db.commit()
+
+    def _has_table(self, name: str) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
+
+    def _fakturas_export(self) -> list[dict]:
+        if not self._has_table("fakturas"):
+            return []
+        out = []
+        for r in self.db.execute("SELECT * FROM fakturas ORDER BY id"):
+            d = dict(r)
+            d["xls"] = base64.b64encode(bytes(d["xls"])).decode()
+            out.append(d)
+        return out
+
+    def _fakturas_import(self, rows: list[dict], by: tuple[int | None, str]) -> int:
+        """Hisob-fakturalar: kalit bo'yicha takrorsiz; mavjudiga faqat kirim belgisi va ID lar to'ldiriladi."""
+        if not rows:
+            return 0
+        from .fstore import SCHEMA as FSCHEMA
+
+        self.db.executescript(FSCHEMA)
+        cols = ("key", "kind", "number", "fdate", "seller", "seller_inn", "buyer_inn", "cost", "vat", "excise", "total",
+                "items", "data", "file_name", "roaming_id", "didox_id", "kirim", "kirim_by", "note", "created_at")  # fmt: skip
+        n = 0
+        for r in rows:
+            if not r.get("key") or not r.get("xls"):
+                continue
+            ex = self.db.execute(
+                "SELECT id FROM fakturas WHERE key=? OR (seller_inn=? AND number=? AND fdate=?)",
+                (r["key"], r.get("seller_inn", ""), r.get("number", ""), r.get("fdate", "")),
+            ).fetchone()
+            if ex:
+                self.db.execute(
+                    "UPDATE fakturas SET kirim=CASE WHEN kirim='' THEN ? ELSE kirim END,"
+                    " kirim_by=CASE WHEN kirim_by='' THEN ? ELSE kirim_by END,"
+                    " roaming_id=CASE WHEN roaming_id='' THEN ? ELSE roaming_id END,"
+                    " didox_id=CASE WHEN didox_id='' THEN ? ELSE didox_id END WHERE id=?",
+                    (r.get("kirim", ""), r.get("kirim_by", ""), r.get("roaming_id", ""), r.get("didox_id", ""), ex["id"]),
+                )
+                continue
+            vals = [r.get(c) if r.get(c) is not None else "" for c in cols]
+            self.db.execute(
+                f"INSERT INTO fakturas({', '.join(cols)}, xls, created_by, created_by_name) VALUES ({','.join('?' * len(cols))},?,?,?)",
+                (*vals, base64.b64decode(r["xls"]), by[0], r.get("created_by_name") or by[1]),
+            )
+            n += 1
+        return n
 
     def import_all(self, data: dict, by: tuple[int | None, str]) -> dict:
         """Takrorlarsiz qo'shadi (kalit — terminal:raqam:fiskal belgi). Mavjud chekka faqat bo'sh RRN/holat to'ldiriladi."""
@@ -508,7 +590,7 @@ class Store:
                 vals[cols.index("overrides")] = r.get("overrides") or "{}"
                 cur = self.db.execute(
                     f"INSERT INTO receipts({', '.join(cols)}, created_by, created_by_name) VALUES ({','.join('?' * len(cols))},?,?)",
-                    (*vals, *by),
+                    (*vals, by[0], r.get("created_by_name") or by[1]),
                 )
                 idmap[r.get("id")] = cur.lastrowid
                 added += 1
@@ -519,8 +601,9 @@ class Store:
                     "INSERT OR IGNORE INTO slips(rrn, amount, dt, receipt_id, created_at) VALUES (?,?,?,?,?)",
                     (sl["rrn"], sl.get("amount"), sl.get("dt"), idmap.get(sl.get("receipt_id")), sl.get("created_at") or _now()),
                 )
+            fadded = self._fakturas_import(data.get("fakturas", []), by)
             self.db.commit()
-        return {"added": added, "updated": updated}
+        return {"added": added, "updated": updated, "fakturas": fadded}
 
     def backup(self, dest: Path) -> Path:
         """Ishlab turgan bazaning izchil nusxasi (SQLite backup API)."""
@@ -530,6 +613,21 @@ class Store:
             self.db.backup(out)
         out.close()
         return dest
+
+
+def add_sync_columns(db, table: str):
+    """Serverga sinxronlash belgisi: synced=0 — serverga hali o'tmagan yoki o'zgargan.
+    Har o'zgarishda trigger ver ni oshiradi va synced=0 qiladi; serverga o'tgach synced=1 (ver o'zgarmagan bo'lsa)."""
+    have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+    if "synced" not in have:
+        db.execute(f"ALTER TABLE {table} ADD COLUMN synced INTEGER NOT NULL DEFAULT 0")
+    if "ver" not in have:
+        db.execute(f"ALTER TABLE {table} ADD COLUMN ver INTEGER NOT NULL DEFAULT 0")
+    db.execute(
+        f"CREATE TRIGGER IF NOT EXISTS {table}_dirty AFTER UPDATE ON {table} "
+        f"WHEN NEW.ver = OLD.ver AND NEW.synced = OLD.synced "
+        f"BEGIN UPDATE {table} SET ver = ver + 1, synced = 0 WHERE id = NEW.id; END"
+    )
 
 
 def hash_password(pw: str) -> str:

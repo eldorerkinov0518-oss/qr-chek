@@ -20,10 +20,10 @@ from pydantic import BaseModel
 
 from core.exports import didox_filename, didox_xls, reestr_workbook, write_didox
 from core.fetcher import FetchError, SoliqFetcher
-from core.receipt import QRData, Receipt, manual_qr, parse_qr, r2
+from core.receipt import QRData, Receipt, fix_layout, manual_qr, parse_qr, r2
 from core.store import Duplicate, Store
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 STATIC = Path(__file__).with_name("static")
 
 # desktop — Windows dasturi (bitta foydalanuvchi, my.soliq.uz shu kompyuterda);
@@ -312,6 +312,13 @@ def index():
 
 @app.post("/api/scan")
 async def scan(body: ScanIn):
+    if "roaming-viewer" in fix_layout(body.text):  # hisob-faktura QR kodi — faqat tekshiramiz
+        from app.faktura_api import check_qr_text
+
+        try:
+            return {"faktura_check": check_qr_text(body.text)}
+        except ValueError as e:
+            _bad(str(e))
     try:
         qr = parse_qr(body.text)
     except ValueError as e:
@@ -425,6 +432,10 @@ def _bot_user(sender: dict) -> dict:
 async def bot_text(url: str, sender: dict | None = None) -> list[str]:
     tok = CURRENT_USER.set(_bot_user(sender or {}))
     try:
+        if "roaming-viewer" in url:
+            from app.faktura_api import bot_check_line
+
+            return [bot_check_line(url)]
         return [short(await ingest(parse_qr(url)))]
     except ValueError as e:
         return ["❌ " + str(e)]
@@ -437,6 +448,10 @@ async def bot_text(url: str, sender: dict | None = None) -> list[str]:
 async def bot_image(data: bytes, name: str, sender: dict | None = None) -> list[str]:
     tok = CURRENT_USER.set(_bot_user(sender or {}))
     try:
+        if name.lower().endswith((".xls", ".pdf")):
+            from app.faktura_api import bot_line, ingest_file
+
+            return [bot_line(ingest_file(data, name))]
         return [short(r) for r in await process_image(data, name)]
     finally:
         CURRENT_USER.reset(tok)
@@ -536,6 +551,7 @@ def public_settings() -> dict:
     for k in SECRET_KEYS:
         st[k + "_set"] = bool(st.get(k))
         st[k] = ""
+    st.pop("faktura_pdf_waiting", None)
     st["bot_status"] = bot.status if bot else ""
     st["bot_name"] = bot.bot_name if bot else ""
     st["lan_urls"] = [] if SERVER else lan_urls()
@@ -571,7 +587,7 @@ def get_settings():
 @app.put("/api/settings")
 async def put_settings(body: dict):
     require_admin()
-    for k in ("agent_token_hash", "server_url", "server_agent_token"):
+    for k in ("agent_token_hash", "server_url", "server_agent_token", "faktura_pdf_waiting"):
         body.pop(k, None)  # bular alohida yo'l bilan o'rnatiladi
     body = {k: v for k, v in body.items() if not (k in SECRET_KEYS and not v)}  # bo'sh token eskisini o'chirmasin
     token_changed = "tg_token" in body
@@ -797,6 +813,10 @@ async def http_err(request: Request, exc: HTTPException):
     detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
     return JSONResponse(detail, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
+
+from app.faktura_api import router as faktura_router  # noqa: E402
+
+app.include_router(faktura_router)
 
 if SERVER:
     from app.server import router as server_router

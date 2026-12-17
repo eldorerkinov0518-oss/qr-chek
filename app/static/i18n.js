@@ -75,6 +75,9 @@ const I18N = {
     setServer: "Umumiy server", setServerP: "Kompyuterni Bayan ERP serveridagi umumiy bazaga ulang. Ulangandan keyin oyna server saytini ochadi, bu kompyuter esa my.soliq.uz ishlarini bajaradi.",
     srvUrl: "Server manzili", srvToken: "Agent tokeni", srvConnect: "Ulash", srvDisconnect: "Uzish", srvMigrate: "Cheklarni serverga koʻchirish",
     srvConnected: "Ulangan: {u}", srvNot: "Ulanmagan", srvMigrated: "Koʻchirildi: {a} ta yangi, {u} tasi yangilandi (jami {t})", srvOpen: "Server saytini ochish",
+    offH: "Server bilan aloqa yoʻq — ichki bazada ishlayapsiz.", offP: "Kiritganlaringiz shu kompyuterda saqlanadi va server tiklanganda oʻzi serverga oʻtadi.",
+    offWait: "Serverga oʻtishni kutmoqda: {n} ta.", onH: "Server yana ishlayapti.", onGo: "Serverga oʻtish", onSynced: "Ichki bazadagi maʼlumotlar serverga oʻtkazildi.",
+    lostH: "Server bilan aloqa uzildi.", lostP: "Ishni shu kompyuterdagi ichki bazada davom ettiring — keyin maʼlumotlar serverga oʻzi oʻtadi.", lostGo: "Ichki bazani ochish",
     tgAttach: "Foydalanuvchiga biriktiring: Foydalanuvchilar → Telegram ID",
   },
   ru: {
@@ -150,6 +153,9 @@ const I18N = {
     setServer: "Общий сервер", setServerP: "Подключите компьютер к общей базе на сервере Bayan ERP. После подключения окно открывает сайт сервера, а этот компьютер выполняет задания my.soliq.uz.",
     srvUrl: "Адрес сервера", srvToken: "Токен агента", srvConnect: "Подключить", srvDisconnect: "Отключить", srvMigrate: "Перенести чеки на сервер",
     srvConnected: "Подключено: {u}", srvNot: "Не подключено", srvMigrated: "Перенесено: новых — {a}, обновлено — {u} (всего {t})", srvOpen: "Открыть сайт сервера",
+    offH: "Нет связи с сервером — вы работаете во внутренней базе.", offP: "Введённое сохраняется на этом компьютере и само перейдёт на сервер, когда он заработает.",
+    offWait: "Ожидают переноса на сервер: {n}.", onH: "Сервер снова работает.", onGo: "Перейти на сервер", onSynced: "Данные из внутренней базы перенесены на сервер.",
+    lostH: "Связь с сервером прервалась.", lostP: "Продолжайте во внутренней базе на этом компьютере — потом данные сами перейдут на сервер.", lostGo: "Открыть внутреннюю базу",
     tgAttach: "Привяжите к пользователю: Пользователи → Telegram ID",
   },
 };
@@ -213,6 +219,7 @@ const SERVER_RU = [
   [/^Mahsulotlar yig'indisi (.*) jami to'lov (.*) bilan teng emas$/, "Сумма товаров $1 не равна итогу чека $2"],
   [/^QQS yig'indisi (.*) umumiy QQS (.*) bilan teng emas$/, "Сумма НДС по товарам $1 не равна общему НДС $2"],
   [/^«(.*)»: QQS (.*), (.*)% bo'yicha (.*) bo'lishi kerak edi$/, "«$1»: НДС $2, по ставке $3% должно быть $4"],
+  [/^Server javob bermayapti.*$/, "Сервер не отвечает — работа во внутренней базе"],
   [/^ishlayapti$/, "работает"],
   [/^o'chiq$/, "выключен"],
   [/^token noto'g'ri$/, "неверный токен"],

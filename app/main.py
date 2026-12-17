@@ -572,7 +572,7 @@ def lan_urls() -> list[str]:
 
     port = int(os.environ.get("QRCHEK_PORT", "8765"))
     # Asosiy manzil: internetga chiqadigan tarmoq kartasi (paket yuborilmaydi — faqat yo'nalish aniqlanadi).
-    # getaddrinfo VPN/virtual kartalarning manzillarini ham beradi — ular oxirida, faqat asosiysi topilmasa.
+    # getaddrinfo VPN/virtual kartalarning manzillarini ham beradi — ular faqat asosiysi topilmasa.
     primary = ""
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
@@ -586,7 +586,8 @@ def lan_urls() -> list[str]:
             others.add(info[4][0])
     except OSError:
         pass
-    ok = lambda ip: ip and not ip.startswith(("127.", "169.254.", "0.")) and not ip.endswith((".0", ".255"))  # noqa: E731
+    # .0 bilan tugaydigan manzil ham to'g'ri bo'lishi mumkin (katta tarmoqlarda, masalan 192.168.152.0/20)
+    ok = lambda ip: ip and not ip.startswith(("127.", "169.254.", "0."))  # noqa: E731
     ips = [primary] if ok(primary) else sorted(ip for ip in others if ok(ip))
     urls = [f"http://{ip}:{port}" for ip in ips]
     if SERVER:  # kompyuter nomi bilan ham (IP o'zgarsa ham ishlaydi)

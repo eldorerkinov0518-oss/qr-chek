@@ -23,7 +23,7 @@ from core.fetcher import FetchError, SoliqFetcher
 from core.receipt import QRData, Receipt, fix_layout, manual_qr, parse_qr, r2
 from core.store import Duplicate, Store
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 STATIC = Path(__file__).with_name("static")
 
 # desktop — Windows dasturi (bitta foydalanuvchi, my.soliq.uz shu kompyuterda);
@@ -33,7 +33,7 @@ SERVER = MODE == "server"
 LOCAL_ADMIN = {"id": None, "username": "", "full_name": "", "role": "admin", "can_view_all": True, "can_send_soliq": True}
 CURRENT_USER: ContextVar[dict] = ContextVar("current_user", default=LOCAL_ADMIN)
 SESSION_COOKIE = "qrchek_session"
-PUBLIC_PATHS = ("/health", "/api/login", "/api/logout", "/api/me", "/api/agent/")
+PUBLIC_PATHS = ("/health", "/api/login", "/api/logout", "/api/me", "/api/setup-admin", "/api/agent/")
 
 
 def me() -> dict:
@@ -302,7 +302,7 @@ class RrnIn(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": VERSION}
+    return {"ok": True, "version": VERSION, "mode": MODE}
 
 
 @app.get("/")
@@ -554,7 +554,8 @@ def public_settings() -> dict:
     st.pop("faktura_pdf_waiting", None)
     st["bot_status"] = bot.status if bot else ""
     st["bot_name"] = bot.bot_name if bot else ""
-    st["lan_urls"] = [] if SERVER else lan_urls()
+    # Ichki (Windows) serverda administratorga xodimlar kiradigan manzil ko'rsatiladi
+    st["lan_urls"] = lan_urls() if (not SERVER or os.environ.get("QRCHEK_LOCAL_SETUP") == "1") else []
     st["mode"] = MODE
     st["me"] = me()
     if SERVER and me().get("role") != "admin":  # xodimga faqat kerakli qismi
@@ -576,7 +577,10 @@ def lan_urls() -> list[str]:
             ips.add(info[4][0])
     except OSError:
         pass
-    return [f"http://{ip}:{port}" for ip in sorted(ips) if not ip.startswith("127.")]
+    urls = [f"http://{ip}:{port}" for ip in sorted(ips) if not ip.startswith("127.")]
+    if SERVER:  # kompyuter nomi bilan ham (IP o'zgarsa ham ishlaydi)
+        urls.insert(0, f"http://{socket.gethostname()}:{port}")
+    return urls
 
 
 @app.get("/api/settings")

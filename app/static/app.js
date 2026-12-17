@@ -289,15 +289,29 @@ function confirmBatch() {
 }
 
 /* ---------- login (server) ---------- */
+let SETUP = false; // ichki serverda birinchi administratorni yaratish
 function showLogin(noAdmin) {
   $("#loginModal").hidden = false;
   $("#loginErr").textContent = noAdmin ? t("loginNoAdmin") : "";
-  renderLang();
+  renderLoginMode();
   setTimeout(() => $("#loginForm").username.focus(), 50);
+  fetch("/api/me").then((r) => r.json()).then((d) => {
+    if (!d || !d.login) return;
+    SETUP = !!d.setup;
+    $("#loginErr").textContent = SETUP ? "" : d.no_admin ? t("loginNoAdmin") : $("#loginErr").textContent;
+    renderLoginMode();
+  }).catch(() => {});
+}
+function renderLoginMode() {
+  renderLang();
+  $("#setupHint").hidden = $("#setupName").hidden = !SETUP;
+  $("#loginTitle").textContent = t(SETUP ? "setupH" : "loginH");
+  $("#loginBtn").textContent = t(SETUP ? "setupGo" : "loginGo");
+  $("#loginForm").password.autocomplete = SETUP ? "new-password" : "current-password";
 }
 $("#loginForm").onsubmit = async (e) => {
   e.preventDefault();
-  try { await api("/api/login", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); location.reload(); }
+  try { await api(SETUP ? "/api/setup-admin" : "/api/login", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); location.reload(); }
   catch (er) { $("#loginErr").textContent = er.message; }
 };
 $("#btnLogout").onclick = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); location.reload(); };
@@ -550,6 +564,9 @@ $("#settingsForm").onsubmit = async (e) => {
 async function loadUsers() {
   const { users } = await api("/api/users");
   S.users = users;
+  const urls = (isServer() && S.settings.lan_urls) || [];
+  $("#srvAddr").hidden = !urls.length;
+  $("#srvAddrList").innerHTML = urls.map((u) => `<code class="token">${esc(u)}</code>`).join(" ");
   $("#usersRows").innerHTML = users.map((u) => `<tr><td class="b">${esc(u.full_name || "—")}${u.tg_id ? `<div class="sub">Telegram ${esc(u.tg_id)}</div>` : ""}</td><td>${esc(u.username)}</td>
     <td><span class="chip role">${u.role === "admin" ? t("uAdmin") : t("uUser")}</span></td>
     <td class="small">${u.role === "admin" ? "" : `${u.can_view_all ? t("uViewAll") : t("uOwnOnly")}${u.can_send_soliq ? " · " + t("uSend") : ""}`}${u.active ? "" : ` <span class="chip bad">✕ ${t("uActive")}</span>`}</td>

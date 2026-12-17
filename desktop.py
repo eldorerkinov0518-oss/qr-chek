@@ -5,6 +5,9 @@
                             bermasa — ichki bazani (keyin ma'lumotlar serverga o'zi o'tadi)
   QRchek.exe --local      — har doim shu kompyuterdagi dasturni (sozlamalar, serverga ulash) ochadi
   QRchek.exe --background — faqat server va Telegram bot (Windows bilan birga ishga tushganda)
+  QRchek.exe --server     — ICHKI SERVER: ofis tarmog'idagi umumiy baza (login-parol, xodimlar, huquqlar).
+                            Xodimlar brauzerda http://<server nomi>:8765 manzilidan kiradi. Ma'lumotlar alohida
+                            papkada («QR chek server»). --background bilan birga — oynasiz.
 
 Oyna yopilsa ham server orqa fonda ishlayveradi — Telegram botdan cheklar kelib turadi.
 """
@@ -23,6 +26,14 @@ import webbrowser
 from pathlib import Path
 
 PORT = int(os.environ.get("QRCHEK_PORT", "8765"))
+# Ichki server: --server bilan yoki o'rnatuvchi qo'ygan belgi fayli (server.mode) orqali — shunda server
+# kompyuteridagi har qanday yorliq ham serverni ochadi, oddiy rejimga tushirib yubormaydi.
+_MARK = Path(sys.executable).parent / "server.mode" if getattr(sys, "frozen", False) else None
+SERVER_MODE = "--server" in sys.argv or bool(_MARK and _MARK.exists() and "--desktop" not in sys.argv)
+if SERVER_MODE:  # app.main import qilinishidan oldin
+    os.environ["QRCHEK_MODE"] = "server"
+    os.environ["QRCHEK_LOCAL_SETUP"] = "1"  # birinchi administrator shu kompyuterning o'zida yaratiladi
+    os.environ.setdefault("QRCHEK_DATA", str(Path(os.environ.get("LOCALAPPDATA", Path.home())) / "QR chek server"))
 DATA = Path(os.environ.get("QRCHEK_DATA") or (Path(os.environ.get("LOCALAPPDATA", Path.home())) / "QR chek"))
 DATA.mkdir(parents=True, exist_ok=True)
 LOG = DATA / "qrchek.log"
@@ -35,12 +46,16 @@ if sys.stdout is None or sys.stderr is None:
 LOCAL = f"http://127.0.0.1:{PORT}"
 
 
-def running() -> bool:
+def health() -> dict:
     try:
         with urllib.request.urlopen(LOCAL + "/health", timeout=1.5) as r:
-            return json.load(r).get("ok") is True
+            return json.load(r)
     except Exception:
-        return False
+        return {}
+
+
+def running() -> bool:
+    return health().get("ok") is True
 
 
 def edge_path() -> str | None:
@@ -97,7 +112,13 @@ def serve():
 
 def main():
     background = "--background" in sys.argv
-    local_only = "--local" in sys.argv
+    local_only = "--local" in sys.argv or SERVER_MODE  # ichki server oynasi — har doim shu kompyuterdagi sayt
+    h = health()
+    if h.get("ok") and h.get("mode", "desktop") != ("server" if SERVER_MODE else "desktop"):
+        # Shu portda dasturning boshqa rejimi ishlayapti (oddiy ↔ ichki server) — uni to'xtatib, keraklisini ishga tushiramiz
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/IM", "QRchek.exe", "/FI", f"PID ne {os.getpid()}"], capture_output=True, check=False)
+            time.sleep(2)
     if running():
         if not background:
             open_window(LOCAL + "/" if local_only else None)

@@ -45,6 +45,12 @@ BAYAN MEDICAL uchun xarid cheklarini (fiskal cheklar, QR kodli) avtomatik qayta 
 - 2026-12-17: Zaxira rejim — server ishlamasa Windows dasturi o'z ichki bazasini ochadi (#offline). Ichki bazadagi
   yozuvlar synced/ver belgisi bilan kuzatiladi (SQLite trigger), server tiklanganda agent ularni /api/agent/import
   orqali o'zi o'tkazadi (takrorsiz; keyingi o'zgarish — masalan RRN — ham o'tadi).
+- 2026-12-17: ICHKI SERVER — Bayan ERP serveriga bog'lanish keyinga qoldirildi. Umumiy baza ofisdagi Windows serverda:
+  o'rnatuvchida «Ichki server sifatida o'rnatish» belgisi → `server.mode` fayli, dastur server rejimida (login-parol,
+  huquqlar) 8765-portda ishlaydi, ma'lumot `%LOCALAPPDATA%\QR chek server`. Birinchi administrator server kompyuterining
+  o'zida interfeysdan yaratiladi (QRCHEK_LOCAL_SETUP=1, faqat 127.0.0.1 dan, faqat foydalanuvchi yo'q paytda).
+  Xodimlar brauzerda `http://<server nomi>:8765`. Cheklov: server kompyuterda foydalanuvchi Windows'ga kirgan bo'lishi kerak
+  (xizmat/servis sifatida emas, avtomatik ishga tushish — Startup yorlig'i orqali).
 
 ## Texnologiya
 Python 3.12, FastAPI + SQLite (kichik bir kishilik vosita — Django/PostgreSQL shart emas), Playwright (Edge),

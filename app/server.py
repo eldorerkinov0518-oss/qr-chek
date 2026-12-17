@@ -72,6 +72,35 @@ def login(body: LoginIn, request: Request, response: Response):
     return {"me": user}
 
 
+LOCAL_HOSTS = ("127.0.0.1", "::1", "testclient")
+
+
+def setup_allowed(request: Request) -> bool:
+    """Birinchi administratorni interfeysdan yaratish — faqat ichki (Windows) serverda (QRCHEK_LOCAL_SETUP=1),
+    hali foydalanuvchi yo'q paytda va faqat server kompyuterining o'zidan (tarmoqdan emas)."""
+    host = request.client.host if request.client else ""
+    return os.environ.get("QRCHEK_LOCAL_SETUP") == "1" and host in LOCAL_HOSTS and not m.store.users()
+
+
+class SetupIn(BaseModel):
+    username: str
+    full_name: str = ""
+    password: str
+
+
+@router.post("/api/setup-admin")
+def setup_admin(body: SetupIn, request: Request, response: Response):
+    if not setup_allowed(request):
+        raise HTTPException(403, {"message": "Administrator faqat server kompyuterining o'zida, birinchi ishga tushirishda yaratiladi"})
+    try:
+        uid = m.store.save_user({"username": body.username, "full_name": body.full_name, "password": body.password, "role": "admin"})
+    except ValueError as e:
+        raise HTTPException(400, {"message": str(e)}) from e
+    token = m.store.new_session(uid)
+    response.set_cookie(m.SESSION_COOKIE, token, max_age=30 * 86400, httponly=True, samesite="lax")
+    return {"me": m.store.user(uid)}
+
+
 @router.post("/api/logout")
 def logout(request: Request, response: Response):
     m.store.end_session(request.cookies.get(m.SESSION_COOKIE, ""))
@@ -83,7 +112,9 @@ def logout(request: Request, response: Response):
 def get_me(request: Request):
     user = m.store.session_user(request.cookies.get(m.SESSION_COOKIE, ""))
     if not user:
-        raise HTTPException(401, {"message": "Tizimga kiring", "login": True, "no_admin": not m.store.users()})
+        raise HTTPException(
+            401, {"message": "Tizimga kiring", "login": True, "no_admin": not m.store.users(), "setup": setup_allowed(request)}
+        )
     return {"me": user, "mode": "server"}
 
 

@@ -19,7 +19,11 @@ class ConnectIn(BaseModel):
 def _clean_url(url: str) -> str:
     url = url.strip().rstrip("/")
     if not url.startswith(("https://", "http://")):
-        url = "https://" + url
+        host = url.split("/")[0]
+        name = host.split(":")[0]
+        # ichki tarmoqdagi server (kompyuter nomi, IP yoki port bilan) — http; internetdagi sayt — https
+        internal = ":" in host or "." not in name or name.replace(".", "").isdigit()
+        url = ("http://" if internal else "https://") + url
     return url
 
 

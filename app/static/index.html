@@ -183,6 +183,7 @@
 
       <section class="card form srv-only" id="usersCard">
         <h2 data-i18n="setUsers"></h2>
+        <div class="note-box info" id="srvAddr" hidden style="margin:0"><div class="t2" data-i18n="srvAddrH"></div><span id="srvAddrList"></span><div class="small" data-i18n="srvAddrP"></div></div>
         <div class="scroll-x"><table class="t"><thead><tr><th scope="col" style="width:26%" data-i18n="uName"></th><th scope="col" style="width:16%" data-i18n="uLogin"></th><th scope="col" style="width:16%" data-i18n="uRole"></th><th scope="col" style="width:28%" data-i18n="thStatus"></th><th scope="col" style="width:14%"><br></th></tr></thead><tbody id="usersRows"></tbody></table></div>
         <form id="userForm" class="stack">
           <h3 id="userFormH" data-i18n="uAdd"></h3>
@@ -241,11 +242,13 @@
 <div class="modal login" id="loginModal" hidden>
   <form class="dialog narrow" id="loginForm">
     <div class="brand dark"><div class="logo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h3v-3"/></svg></div><div class="brand-name" data-i18n="appName"></div></div>
-    <h2 data-i18n="loginH"></h2>
+    <h2 id="loginTitle" data-i18n="loginH"></h2>
+    <div class="muted small" id="setupHint" data-i18n="setupP" hidden></div>
+    <label id="setupName" hidden><span data-i18n="uName"></span><input name="full_name" autocomplete="name"></label>
     <label><span data-i18n="loginUser"></span><input name="username" autocomplete="username" required></label>
     <label><span data-i18n="loginPass"></span><input name="password" type="password" autocomplete="current-password" required></label>
     <div class="form-err" id="loginErr"></div>
-    <button class="btn primary tall" type="submit" data-i18n="loginGo"></button>
+    <button class="btn primary tall" type="submit" id="loginBtn" data-i18n="loginGo"></button>
     <div class="lang light" role="group" aria-label="Til / Язык"><button type="button" data-lang="uz">Oʻzbekcha</button><button type="button" data-lang="ru">Русский</button></div>
   </form>
 </div>

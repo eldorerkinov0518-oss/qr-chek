@@ -169,3 +169,51 @@ def test_local_soliq_queue_runs_while_server_is_down(tmp_path, monkeypatch):
     assert local.get_job(jid)["status"] == "done"
     assert local.get_row(rid)["soliq_status"] == "registered"
     assert agent.AGENT["connected"] is False and "javob bermayapti" in agent.AGENT["last_error"]
+
+
+def test_internal_server_first_admin_only_locally(tmp_path, monkeypatch):
+    """Ichki (Windows) server: birinchi administrator faqat server kompyuterining o'zidan va faqat bir marta yaratiladi."""
+    import importlib
+
+    monkeypatch.setenv("QRCHEK_DATA", str(tmp_path))
+    monkeypatch.setenv("QRCHEK_NO_BOT", "1")
+    monkeypatch.setenv("QRCHEK_MODE", "server")
+    monkeypatch.delenv("QRCHEK_ADMIN_PASSWORD", raising=False)
+    monkeypatch.setenv("QRCHEK_LOCAL_SETUP", "1")
+    import app.main
+    import app.server
+
+    importlib.reload(app.server)
+    m = importlib.reload(app.main)
+    body = {"username": "eldor", "full_name": "Eldor", "password": "juda-maxfiy-1"}
+    try:
+        with TestClient(m.app) as c:
+            assert c.get("/health").json()["mode"] == "server"
+            assert c.get("/api/me").json()["setup"] is True
+            # tarmoqdagi boshqa kompyuterdan — yo'q
+            remote = TestClient(m.app, client=("192.168.1.50", 5000))
+            assert remote.get("/api/me").json()["setup"] is False
+            assert remote.post("/api/setup-admin", json=body).status_code == 403
+            assert c.post("/api/setup-admin", json={**body, "password": "qisqa"}).status_code == 400
+            assert c.post("/api/setup-admin", json=body).json()["me"]["role"] == "admin"
+            assert c.get("/api/receipts").status_code == 200  # sessiya ochildi
+            assert c.post("/api/setup-admin", json=body).status_code == 403  # ikkinchi marta emas
+            assert c.get("/api/settings").json()["lan_urls"]
+        # belgi (QRCHEK_LOCAL_SETUP) bo'lmasa — umuman yo'q (internetdagi serverda)
+        monkeypatch.delenv("QRCHEK_LOCAL_SETUP")
+        monkeypatch.setenv("QRCHEK_DATA", str(tmp_path / "b"))
+        with TestClient(m.app) as c:
+            assert c.get("/api/me").json()["setup"] is False
+            assert c.post("/api/setup-admin", json=body).status_code == 403
+    finally:
+        monkeypatch.setenv("QRCHEK_MODE", "desktop")
+        importlib.reload(app.main)
+
+
+def test_server_url_scheme_guess():
+    from app.desktop_api import _clean_url
+
+    assert _clean_url("bmfs:8765") == "http://bmfs:8765"
+    assert _clean_url("192.168.1.10:8765/") == "http://192.168.1.10:8765"
+    assert _clean_url("chek.95-182-118-199.sslip.io") == "https://chek.95-182-118-199.sslip.io"
+    assert _clean_url("http://srv:8765") == "http://srv:8765"

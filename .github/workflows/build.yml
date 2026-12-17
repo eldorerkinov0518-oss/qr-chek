@@ -61,6 +61,32 @@ jobs:
           $log = Join-Path $env:LOCALAPPDATA "QR chek\qrchek.log"
           if (Test-Path $log) { Get-Content $log -Tail 80 }
           if (-not $ok) { throw "QRchek.exe ishga tushmadi" }
+      - name: Tez tekshiruv (ichki server rejimi)
+        shell: pwsh
+        run: |
+          Get-Process QRchek -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+          $p = Start-Process dist\QRchek\QRchek.exe -ArgumentList "--server","--background" -PassThru
+          $h = $null
+          for ($i = 0; $i -lt 40; $i++) { Start-Sleep 2; try { $h = Invoke-RestMethod http://127.0.0.1:8765/health; if ($h.ok) { break } } catch {} }
+          $err = ""
+          try {
+            if (-not $h.ok) { throw "server rejimi ishga tushmadi" }
+            if ($h.mode -ne "server") { throw "rejim: $($h.mode)" }
+            $r = Invoke-WebRequest http://127.0.0.1:8765/api/receipts -SkipHttpErrorCheck
+            if ($r.StatusCode -ne 401) { throw "loginsiz kirish: $($r.StatusCode)" }
+            $body = @{ username = "admin"; full_name = "Test Admin"; password = "sinov-parol-1" } | ConvertTo-Json
+            $me = Invoke-RestMethod http://127.0.0.1:8765/api/setup-admin -Method Post -Body $body -ContentType "application/json" -SessionVariable s
+            if ($me.me.role -ne "admin") { throw "administrator yaratilmadi" }
+            $list = Invoke-RestMethod http://127.0.0.1:8765/api/receipts -WebSession $s
+            if ($null -eq $list.summary) { throw "login bilan ro'yxat ochilmadi" }
+            $again = Invoke-WebRequest http://127.0.0.1:8765/api/setup-admin -Method Post -Body $body -ContentType "application/json" -SkipHttpErrorCheck
+            if ($again.StatusCode -ne 403) { throw "ikkinchi administrator yaratildi: $($again.StatusCode)" }
+          } catch { $err = "$_" }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          $log = Join-Path $env:LOCALAPPDATA "QR chek server\qrchek.log"
+          if (Test-Path $log) { Get-Content $log -Tail 80 }
+          if ($err) { throw $err }
       - name: Inno Setup
         shell: pwsh
         run: |

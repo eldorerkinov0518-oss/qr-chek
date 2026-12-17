@@ -127,3 +127,45 @@ def test_offline_local_db_syncs_when_server_returns(server, tmp_path):
     assert asyncio.run(run()) == 1
     assert admin.get("/api/receipts").json()["receipts"][0]["rrn"] == "000000000777"
     assert asyncio.run(run()) == 0
+
+
+def test_local_soliq_queue_runs_while_server_is_down(tmp_path, monkeypatch):
+    """Server sozlangan, lekin javob bermayapti — ichki bazadagi my.soliq.uz navbati baribir bajariladi."""
+    import asyncio
+
+    import httpx
+
+    from core import agent
+    from core.receipt import parse_qr
+    from core.store import Store
+    from tests.conftest import FakeFetcher
+
+    local = Store(tmp_path / "cheklar.db")
+    local.save_settings({"server_url": "http://srv.test", "server_agent_token": "agt_x"})
+    qr = parse_qr(URL)
+    rc, raw = asyncio.run(FakeFetcher().fetch(qr))
+    rid = local.save_ok(qr, rc, raw)
+    local.set_rrn(rid, "000000000777")
+    jid = local.enqueue(rid, "refresh", None)
+
+    async def fake_op(kabinet, kind, payload):
+        return {"ok": True, "message": "Soliqda ro'yxatga olingan", "status": {"status": "registered", "date": "2026-12-17"}}
+
+    async def down(self, *a, **k):
+        raise httpx.ConnectError("server yo'q")
+
+    monkeypatch.setattr(agent, "run_op", fake_op)
+    monkeypatch.setattr(httpx.AsyncClient, "get", down)
+
+    class K:
+        lock = asyncio.Lock()
+
+    async def run():
+        t = asyncio.create_task(agent.agent_loop(local, K()))
+        await asyncio.sleep(0.5)
+        t.cancel()
+
+    asyncio.run(run())
+    assert local.get_job(jid)["status"] == "done"
+    assert local.get_row(rid)["soliq_status"] == "registered"
+    assert agent.AGENT["connected"] is False and "javob bermayapti" in agent.AGENT["last_error"]

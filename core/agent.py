@@ -104,6 +104,17 @@ async def agent_loop(store, kabinet):
 
     while True:
         try:
+            # Ichki bazadagi navbat har doim shu yerda bajariladi (server ishlamay, ichki bazada ishlanganda ham)
+            job = store.claim_job()
+            if job:
+                p = payload_for(store, job)
+                if not p:
+                    store.finish_job(job["id"], False, "Chek topilmadi")
+                    continue
+                async with kabinet.lock:
+                    res = await run_op(kabinet, job["kind"], p)
+                apply_result(store, job, res)
+                continue
             st = store.settings()
             url = (st.get("server_url") or "").rstrip("/")
             token = st.get("server_agent_token") or ""
@@ -130,16 +141,6 @@ async def agent_loop(store, kabinet):
                         continue  # navbatda yana bo'lishi mumkin
             else:
                 AGENT.update(connected=False, server="")
-                job = store.claim_job()
-                if job:
-                    p = payload_for(store, job)
-                    if not p:
-                        store.finish_job(job["id"], False, "Chek topilmadi")
-                        continue
-                    async with kabinet.lock:
-                        res = await run_op(kabinet, job["kind"], p)
-                    apply_result(store, job, res)
-                    continue
         except asyncio.CancelledError:
             raise
         except (httpx.TransportError, httpx.HTTPStatusError):

@@ -3,7 +3,7 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 datas = [("../app/static", "app/static"), ("../core/extract.js", "core")]
 binaries = []
-hidden = ["app.main", "core.receipt", "core.exports", "core.store", "core.fetcher", "core.qrimage", "core.ocr", "core.kabinet", "core.tgbot", "multipart"]
+hidden = ["app.main", "core.receipt", "core.exports", "core.store", "core.fetcher", "core.qrimage", "core.ocr", "core.kabinet", "core.tgbot", "multipart", "core.updater", "core.faktura", "core.fstore", "core.agent", "app.faktura_api", "app.server", "app.desktop_api", "pypdf", "bs4"]
 for pkg in ("rapidocr_onnxruntime", "onnxruntime", "zxingcpp", "playwright"):
     d, b, h = collect_all(pkg)
     datas += d; binaries += b; hidden += h

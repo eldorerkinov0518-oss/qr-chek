@@ -346,6 +346,41 @@ function localServerBanner(a) {
   else netBanner("");
 }
 
+/* ---------- avtomatik yangilanish ---------- */
+let updBusy = false, updSkip = "";
+async function checkUpdate() {
+  if (updBusy) return;
+  let u;
+  try { u = await api("/api/update"); } catch { return; }
+  const b = $("#updBanner");
+  if (!u.available || u.latest === updSkip) { b.hidden = true; return; }
+  b.className = "net-banner ok";
+  b.innerHTML = `<b>${t("updH", { v: esc(u.latest) })}</b> ${t("updCur", { c: esc(u.current) })} <button class="btn sm primary" id="updGo">${t("updGo")}</button><button class="btn sm ghost" id="updLater">${t("updLater")}</button>`;
+  b.hidden = false;
+  $("#updLater").onclick = () => { updSkip = u.latest; b.hidden = true; };
+  $("#updGo").onclick = () => runUpdate(u);
+}
+async function runUpdate(u) {
+  const b = $("#updBanner");
+  const fail = (msg) => { updBusy = false; b.className = "net-banner bad"; b.innerHTML = `<b>${t("updFail")}</b> ${esc(tm(msg || ""))} <a class="btn sm" href="${esc(u.page)}" target="_blank" rel="noopener">${t("updManual")}</a>`; };
+  updBusy = true;
+  b.className = "net-banner warn";
+  b.innerHTML = `<b>${t("updRun")}</b>`;
+  try { await api("/api/update/install", { method: "POST" }); } catch (e) { fail(e.message); return; }
+  const started = Date.now();
+  const tick = async () => {
+    try {
+      const h = await (await fetch("/health", { cache: "no-store" })).json();
+      if (h.version === u.latest) { try { sessionStorage.setItem("updDone", h.version); } catch { /* xotira yoʻq */ } location.reload(); return; }
+      const st = await (await fetch("/api/update", { cache: "no-store" })).json();
+      if (st && st.error && !st.installing) { fail(st.error); return; }
+    } catch { /* dastur qayta ishga tushyapti */ }
+    if (Date.now() - started > 8 * 60000) { fail(""); return; }
+    setTimeout(tick, 3000);
+  };
+  setTimeout(tick, 5000);
+}
+
 async function updateAgentState() {
   try {
     const k = await api("/api/kabinet/state");
@@ -631,8 +666,11 @@ $("#srvMigrate").onclick = async (e) => {
   await load(false).catch((e) => toast(e.message, "bad"));
   show((location.hash || "#cheklar").slice(1));
   updateAgentState();
+  try { const v = sessionStorage.getItem("updDone"); if (v) { sessionStorage.removeItem("updDone"); toast(t("updDone", { v }), "ok"); } } catch { /* xotira yoʻq */ }
+  checkUpdate();
+  setInterval(checkUpdate, 30 * 60000);
   setInterval(() => {
-    if (document.hidden || $(".modal:not([hidden])")) return;
+    if (document.hidden || updBusy || $(".modal:not([hidden])")) return;
     if (!$("#view-cheklar").hidden) load(); // botdan va boshqa xodimlardan kelgan cheklar
     updateAgentState();
   }, 15000);

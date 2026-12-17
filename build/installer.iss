@@ -39,6 +39,8 @@ Name: "{userstartup}\QR chek o'quvchi"; Filename: "{app}\QRchek.exe"; Parameters
 
 [Run]
 Filename: "{app}\QRchek.exe"; Description: "Dasturni ochish"; Flags: nowait postinstall skipifsilent
+; Avtomatik yangilanish (ovozsiz o'rnatish) dan keyin dastur orqa fonda qayta ishga tushadi
+Filename: "{app}\QRchek.exe"; Parameters: "--background"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
 Filename: "taskkill"; Parameters: "/F /IM QRchek.exe"; Flags: runhidden; RunOnceId: "KillQRchek"
@@ -58,8 +60,8 @@ begin
     begin
       { Belgi fayli: shu kompyuterda dastur har doim ichki server rejimida ochiladi }
       SaveStringToFile(ExpandConstant('{app}\server.mode'), 'server', False);
-      { Tarmoqdan kirish uchun 8765-portni ochish (administrator ruxsati so'raladi) }
-      ShellExec('runas', 'cmd.exe',
+      { Tarmoqdan kirish uchun 8765-portni ochish (administrator ruxsati so'raladi; avtomatik yangilanishda so'ralmaydi) }
+      if not WizardSilent then ShellExec('runas', 'cmd.exe',
         '/c netsh advfirewall firewall delete rule name="QR chek server" & netsh advfirewall firewall add rule name="QR chek server" dir=in action=allow protocol=TCP localport=8765',
         '', SW_HIDE, ewWaitUntilTerminated, R);
     end

@@ -39,6 +39,8 @@ jobs:
   windows:
     needs: test
     runs-on: windows-latest
+    permissions:
+      contents: write  # versiyani (Release) chiqarish uchun
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,7 +49,13 @@ jobs:
       - name: Versiya
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "APP_VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_ENV; else echo "APP_VERSION=1.0.${GITHUB_RUN_NUMBER}" >> $GITHUB_ENV; fi
+          # Versiya: app/main.py dagi "1.3.x" ning birinchi ikki raqami + yig'ish tartib raqami (masalan 1.3.57).
+          # Shu raqam dastur ichiga ham yoziladi — avtomatik yangilanish shu bo'yicha solishtiradi.
+          BASE=$(python -c "import re;print(re.search(r'VERSION = \"(\d+\.\d+)', open('app/main.py').read()).group(1))")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="$BASE.${GITHUB_RUN_NUMBER}"; fi
+          echo "APP_VERSION=$V" >> $GITHUB_ENV
+          sed -i "s/^VERSION = .*/VERSION = \"$V\"/" app/main.py
+          grep -n "^VERSION" app/main.py
       - name: PyInstaller
         working-directory: build
         run: pyinstaller --noconfirm --distpath ..\dist --workpath ..\work qrchek.spec
@@ -94,12 +102,42 @@ jobs:
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           & $iscc build\installer.iss
+      - name: Tez tekshiruv (ovozsiz o'rnatish — avtomatik yangilanish yo'li)
+        shell: pwsh
+        run: |
+          Get-Process QRchek -ErrorAction SilentlyContinue | Stop-Process -Force
+          $setup = (Get-ChildItem dist\QRchek-setup-*.exe | Select-Object -First 1).FullName
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -PassThru
+          if (-not $p.WaitForExit(300000)) { throw "o'rnatuvchi 5 daqiqada tugamadi" }
+          if ($p.ExitCode -ne 0) { throw "o'rnatuvchi xato bilan tugadi: $($p.ExitCode)" }
+          $h = $null
+          for ($i = 0; $i -lt 40; $i++) { Start-Sleep 2; try { $h = Invoke-RestMethod http://127.0.0.1:8765/health; if ($h.ok) { break } } catch {} }
+          $exe = Join-Path $env:LOCALAPPDATA "Programs\QR chek\QRchek.exe"
+          Get-Process QRchek -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not (Test-Path $exe)) { throw "dastur o'rnatilmadi: $exe" }
+          if (-not $h.ok) { throw "ovozsiz o'rnatishdan keyin dastur o'zi ishga tushmadi" }
+          if ($h.version -ne $env:APP_VERSION) { throw "versiya: $($h.version), kutilgan: $env:APP_VERSION" }
+          if ($h.mode -ne "desktop") { throw "rejim: $($h.mode)" }
       - uses: actions/upload-artifact@v4
         with:
           name: QRchek-setup
           path: dist/QRchek-setup-*.exe
-      - name: Release (teg bo'lsa)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Versiyani chiqarish (dasturlar shu yerdan o'zi yangilanadi)
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.APP_VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: QR chek ${{ env.APP_VERSION }}
+          body: "O'rnatilgan dastur bu versiyani o'zi taklif qiladi (tepada «Yangilash» tugmasi)."
           files: dist/QRchek-setup-*.exe
+          make_latest: true
+      - name: Eski versiyalarni tozalash (oxirgi 5 tasi qoladi)
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[5:][].tagName' | tr -d '\r' | while read -r t; do
+            [ -n "$t" ] && gh release delete "$t" -R "$GITHUB_REPOSITORY" --cleanup-tag -y || true
+          done

@@ -51,6 +51,12 @@ BAYAN MEDICAL uchun xarid cheklarini (fiskal cheklar, QR kodli) avtomatik qayta 
   o'zida interfeysdan yaratiladi (QRCHEK_LOCAL_SETUP=1, faqat 127.0.0.1 dan, faqat foydalanuvchi yo'q paytda).
   Xodimlar brauzerda `http://<server nomi>:8765`. Cheklov: server kompyuterda foydalanuvchi Windows'ga kirgan bo'lishi kerak
   (xizmat/servis sifatida emas, avtomatik ishga tushish — Startup yorlig'i orqali).
+- 2026-12-17: AVTOMATIK YANGILANISH — har `main` ga yuborishda CI GitHub Release chiqaradi (versiya: app/main.py dagi
+  birinchi ikki raqam + yig'ish raqami, masalan 1.3.57; oxirgi 5 ta Release saqlanadi). O'rnatilgan Windows dasturi
+  /releases/latest ni tekshiradi, tepada «Yangilash» tugmasi chiqadi (bir bosish): o'rnatuvchi yuklanadi (faqat shu repo
+  manzili, hajm va SHA-256 tekshiriladi), /VERYSILENT bilan ishga tushadi va dastur qayta ochiladi. To'liq ovozsiz
+  (tugmasiz) yangilanish ataylab qilinmadi — ish paytida dastur o'zi yopilib qolmasligi uchun. Release faqat CI dagi
+  uch tekshiruv (oddiy rejim, ichki server, ovozsiz o'rnatish) o'tgandan keyin chiqadi.
 
 ## Texnologiya
 Python 3.12, FastAPI + SQLite (kichik bir kishilik vosita — Django/PostgreSQL shart emas), Playwright (Edge),
@@ -72,6 +78,7 @@ Windows: PyInstaller + Inno Setup, GitHub Actions'da yig'iladi.
 - app/server.py — server: login, foydalanuvchilar, agent API, zaxira; app/desktop_api.py — serverga ulash, ko'chirish
 - core/faktura.py — Didox faktura .xls o'qish (3 tur), QR/PDF dan ID; core/fstore.py — fakturalar jadvali
 - app/faktura_api.py — fakturalar API; app/static/faktura.js — «Hisob-fakturalar» sahifasi
+- core/updater.py — avtomatik yangilanish (GitHub Releases)
 - deploy/Dockerfile — server obrazi (Playwright Chromium bilan)
 
 ## Buzilmaydigan qoidalar

@@ -812,6 +812,57 @@ def export_1c(month: str | None = None, ids: str | None = None):
     )
 
 
+# ---------- avtomatik yangilanish (o'rnatilgan Windows dasturi) ----------
+
+
+@app.get("/api/update")
+async def update_info():
+    from core import updater
+
+    if not updater.can_install() or me().get("role") != "admin":
+        return {"current": VERSION, "available": False}
+    st = await updater.check()
+    return {
+        "current": VERSION,
+        "latest": st["latest"],
+        "available": updater.available(VERSION),
+        "installing": st["installing"],
+        "error": st["error"] if st["installing"] is False else "",
+        "page": updater.RELEASES_PAGE,
+    }
+
+
+async def _do_update():
+    from core import updater
+
+    try:
+        path = await updater.download(data_dir() / "update")
+        for b in (fetcher, kabinet):  # brauzerlar yopilsin — o'rnatuvchi fayllarni almashtira olishi uchun
+            try:
+                await b.close()
+            except Exception:  # noqa: BLE001
+                pass
+        updater.run_installer(path)
+    except Exception as e:  # noqa: BLE001
+        updater.STATE.update(installing=False, error=f"Yangilab bo'lmadi: {str(e)[:150]}")
+
+
+@app.post("/api/update/install")
+async def update_install():
+    from core import updater
+
+    require_admin()
+    if not updater.can_install():
+        raise HTTPException(400, {"message": "Bu yerda dastur o'zini yangilay olmaydi"})
+    await updater.check(force=True)
+    if not updater.available(VERSION):
+        raise HTTPException(400, {"message": "Yangi versiya yo'q — dastur eng oxirgi versiyada"})
+    if not updater.STATE["installing"]:
+        updater.STATE.update(installing=True, error="")
+        app.state.update_task = asyncio.create_task(_do_update())
+    return {"ok": True, "latest": updater.STATE["latest"]}
+
+
 @app.exception_handler(HTTPException)
 async def http_err(request: Request, exc: HTTPException):
     detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
